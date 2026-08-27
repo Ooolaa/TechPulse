@@ -180,11 +180,16 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
     Pack's Origin, and there is one Frontier computed one way. What the reader is
     told is the Origin, never the edge.
 
-    What is left is app-side and small. `project.yml` declares no
-    `CFBundleDocumentTypes`, and `RootTabView.onOpenURL` guards on
-    `url.scheme == "techpulse"` — so a Pack file tapped in Safari is dropped on
-    the floor, and the reader has to download it and find it again in the app's
-    own picker. That is the whole of the work.
+    The app-side work is **done** (#62). `project.yml` declares a
+    `CFBundleDocumentTypes` for `public.json` at `Alternate` rank — TechPulse can
+    open a Pack file and never claims to be the system's handler for JSON — and
+    `RootTabView.onOpenURL` routes through `AppLink`, which sends a `file:` URL
+    to the Pack screen and a web address nowhere. `PackImport` reads it and
+    discards the copy the system leaves in `Documents/Inbox`; the install itself
+    is the one the document picker already used, so a Pack opened from outside
+    has its Sources offered rather than subscribed, exactly as a picked one does.
+
+    What is left is not code: **where the Directory lives, and who curates it.**
 
 17. **Mock-exam mode + expert packs** — the business engine per template §5, and
     the strongest willingness-to-pay feature in it. Validate with one

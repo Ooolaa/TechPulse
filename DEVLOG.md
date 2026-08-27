@@ -10,6 +10,70 @@
 
 ---
 
+## 2026-08-27 — A Pack file tapped outside the app opens in it (#62)
+
+**Built**
+- **The fourth way to come by a Pack, decided first and built second.** ROADMAP
+  item 16 had parked a "Pack marketplace" as a conversation before it was a
+  ticket, blocked on who authored a Pack and what a generated one may claim.
+  [ADR-0012](docs/adr/0012-packs-are-found-outside-the-app.md) settles it: Packs
+  are listed in a **Directory** — a page outside the app — and the app is not
+  told a Pack came from one. It cannot be. A file from a Directory and a file
+  from a friend are the same bytes arriving the same way, so a fourth
+  `PackOrigin` would be a claim about trust with nothing behind it, which is why
+  ADR-0008 refused an authored `id` for the same reason. A Directory Pack is
+  Imported. The glossary gained **Directory**; "marketplace" is now a word it
+  avoids, because it carries a price the thing does not have.
+- **`CFBundleDocumentTypes`, narrower than the picker on purpose.** `public.json`
+  at `LSHandlerRank: Alternate` — TechPulse can open a Pack file and never claims
+  to be the system's handler for JSON. The document picker takes `[.json, .data]`
+  because "a Pack the reader was handed may carry any extension"; that is the
+  reader saying *this file is my Pack*, where a document-type registration is the
+  app volunteering for every file on the device. `public.data` there would put
+  TechPulse in the Open In list for photos.
+- **`AppLink`, and the guard that is the point of it.** The `techpulse://` tab
+  allowlist had lived inside `RootTabView.onOpenURL` where nothing could reach
+  it. It is a pure function now, and it answers `nil` for an `http(s)` URL:
+  the read it would otherwise reach is `Data(contentsOf:)`, which fetches a web
+  address *synchronously over the network*. Routing one to `.installPack` would
+  have made the app download a Pack — a request PRIVACY.md does not list, and the
+  one connection ADR-0012 says the app never makes. A test fails if anyone
+  loosens `isFileURL`.
+- **`PackImport`, so the file→Pack step has two callers and a test.** It was a
+  `private` method on a `View`. The opened file goes through
+  `PackLibraryView.importPack` rather than installing at the root, because that
+  screen is what offers a Pack's suggested Sources — installing from `onOpenURL`
+  would have skipped the offer entirely (ADR-0011) along with the rejection alert
+  and the widget refresh.
+
+**Verified** by the full unit suite — **507 tests in 49 suites, up from 498** —
+and on the simulator, which is the only place the plist entry can be shown to
+work at all. `simctl openurl` with a `file://` Marine Biology Pack: the app
+routed to the Pack screen, installed, and presented the Source offer with
+nothing subscribed. The container then read `activePackField => "Marine
+Biology"`, `activePackOrigin => "imported"` — ADR-0012's central claim, observed
+rather than asserted.
+
+**Learned: the obvious cleanup would have deleted the reader's own documents.**
+Without `LSSupportsOpeningDocumentsInPlace`, iOS *copies* an opened file into
+`Documents/Inbox` and the app is meant to delete the copy — otherwise every file
+ever opened accumulates somewhere invisible, un-deletable and backed up forever.
+The one-line fix is `removeItem(at: url)` after the read. It is also a way to
+destroy someone's file: the *other* caller of `load` is the document browser,
+where the URL belongs to the reader's own storage, and deleting there would mean
+the app destroyed a document because it read it. The deletion is gated on the URL
+sitting inside our own Inbox, and there are two tests — one that the copy goes,
+one that a file outside it survives. The second was green before the fix and
+stayed green after, which is the only reason the first one is trustworthy.
+
+**One thing fixed on reasoning, not on a reproduction.** A Pack opened before
+onboarding finishes would install behind the `fullScreenCover`, and the Source
+offer would be presented from a covered controller and dropped — SwiftUI does not
+retry it. The file is held rather than handed over until `hasOnboarded`. I did
+not drive that path on the simulator to watch it fail; the fix stands either way,
+because installing behind a cover the reader cannot see through is wrong whether
+or not the sheet survives.
+
 ## 2026-08-23 — A reader can generate the field they want a map of (#27)
 
 **Built**

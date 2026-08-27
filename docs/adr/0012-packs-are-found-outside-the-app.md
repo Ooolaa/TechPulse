@@ -76,10 +76,12 @@ reader fetching it again, which supersedes the earlier record by the
 `(field, origin)` rule of ADR-0008. Nothing watches for a new version, because
 nothing connects.
 
-**Opening a Pack file from outside the app does not work yet, and is the only
-app-side work this implies.** `PackLibraryView` reaches a file through
-`fileImporter`; `RootTabView.onOpenURL` guards on `url.scheme == "techpulse"`,
-so a `file://` URL is dropped; and `project.yml` declares no
-`CFBundleDocumentTypes`. Until it does, a reader downloads the file and then
-finds it again in the app's own picker — which works, and is worse than tapping
-it.
+**Opening a Pack file from outside the app was the only app-side work this
+implied, and it is done (#62).** When this was written `PackLibraryView` reached
+a file only through `fileImporter`, `RootTabView.onOpenURL` guarded on
+`url.scheme == "techpulse"` so a `file://` URL was dropped, and `project.yml`
+declared no `CFBundleDocumentTypes`. All three have changed. The routing lives in
+`AppLink`, which refuses an `http(s)` URL for a reason belonging to this
+decision: the read it would reach fetches a web address synchronously, so
+treating one as a Pack would have the app *download* a Pack — the connection this
+ADR says it never makes.

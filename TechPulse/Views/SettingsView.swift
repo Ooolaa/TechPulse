@@ -2,6 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct SettingsView: View {
+    /// A Pack file the system handed the app, set by `RootTabView.onOpenURL`.
+    /// Pushing the Pack screen with it in hand is what gets an opened file the
+    /// same install as a picked one — the same offer, alert and refresh.
+    @Binding var packToInstall: URL?
     @Query(sort: \FeedSource.name) private var sources: [FeedSource]
     @Query(filter: #Predicate<InstalledPack> { $0.isActive }) private var activePacks: [InstalledPack]
     @Environment(\.modelContext) private var modelContext
@@ -263,6 +267,13 @@ struct SettingsView: View {
             .background(Theme.background)
             .task { readHealth() }
             .onChange(of: syncRecord) { readHealth() }
+            // A Pack file opened outside the app pushes the same screen the
+            // "Pack" row above leads to, with the file in hand. Clearing the
+            // binding is what dismisses it, so backing out of the screen does
+            // not leave the app ready to reinstall the file on the next launch.
+            .navigationDestination(item: $packToInstall) { file in
+                PackLibraryView(fileToInstall: file)
+            }
             .sheet(item: $offer) { offer in
                 PackSourceOfferView(offer: offer)
             }
@@ -363,6 +374,6 @@ struct SettingsHeader: View {
 }
 
 #Preview {
-    SettingsView()
+    SettingsView(packToInstall: .constant(nil))
         .modelContainer(PreviewData.container)
 }

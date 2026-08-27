@@ -9,6 +9,10 @@ import UniformTypeIdentifiers
 /// through `PackInstaller`, so a Pack that fails validation is rejected with
 /// the validator's own words and changes nothing.
 struct PackLibraryView: View {
+    /// A Pack file the reader opened outside the app, installed as this screen
+    /// appears. `nil` when the screen was reached the ordinary way, from the
+    /// Settings row.
+    var fileToInstall: URL?
     @Environment(\.modelContext) private var modelContext
     @Query(filter: #Predicate<InstalledPack> { $0.isActive }) private var activeRecords: [InstalledPack]
 
@@ -69,6 +73,19 @@ struct PackLibraryView: View {
         }
         .sheet(item: $offer) { offer in
             PackSourceOfferView(offer: offer)
+        }
+        // A file opened outside the app gets the install a picked one gets —
+        // `importPack` is what runs, so the Pack's suggested Sources are offered
+        // rather than subscribed (ADR-0011).
+        //
+        // Keyed on the file, not left to run once per view identity. Opening a
+        // second Pack while this screen is already up changes the file without
+        // popping the screen, and an unkeyed task would have completed already —
+        // the second Pack would install nothing and say nothing. The system
+        // uniquifies each copy it puts in `Documents/Inbox`, so opening the
+        // *same* file twice arrives as a different URL and lands here too.
+        .task(id: fileToInstall) {
+            if let fileToInstall { importPack(at: fileToInstall) }
         }
     }
 
@@ -240,14 +257,8 @@ struct PackLibraryView: View {
     }
 
     private func importPack(at url: URL) {
-        // A file picked outside the app's container is only readable inside
-        // this pair of calls.
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
         do {
-            let pack = try PackValidator.decodeAndValidate(try Data(contentsOf: url))
-            install(imported: pack)
+            install(imported: try PackImport.load(at: url))
         } catch let error as PackValidationError {
             rejection = error.localizedDescription
         } catch {
