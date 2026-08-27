@@ -74,6 +74,42 @@ not drive that path on the simulator to watch it fail; the fix stands either way
 because installing behind a cover the reader cannot see through is wrong whether
 or not the sheet survives.
 
+## 2026-08-26 — The eight lookups were timing a charge that is not theirs (#59)
+
+**Built**
+- **A perf assertion that had been measuring the wrong thing.**
+  `dedupeAtScaleIsPrompt` read 110 ms against a 100 ms bound, having been written
+  at 19 ms. Neither explanation #59 offered was it: the machine had not drifted
+  6x, and nothing had regressed in `findOrCreateConcept`, `ConceptIndex.match` or
+  `SemanticLinker.distance`.
+- **Timed one at a time, the eight lookups were 104, 14, 2.3, 2.3, 2.3, 2.3, 2.4,
+  2.4 ms** — and a second eight on the same warm index cost 18.6 ms. The steady
+  state was the 19 ms the comment recorded all along; the overage was a single
+  charge landing on the first lookup and being billed to all eight.
+- **Isolating each first touch after `prepared` returns** named it:
+  `ConceptMatch.fold` 0.0 ms, `SemanticLinker.distance` 1.6 ms, `context.insert`
+  0.1 ms, and **`SemanticLinker.embed` 86.3 ms**, after which the eight lookups
+  took 18.0 ms. It is paid before the clock now, and named. The bound stays at
+  0.1: the assertion sits on a measured 18 ms with the 5x headroom it was
+  designed to have.
+- **The `vDSP` path is intact**, since #59 asked — all 4,800 comparisons cost
+  2.9 ms measured on their own. The second half of the test had not drifted.
+
+**Verified** — isolated runs of the original repro went 5/5 green, against 1/3
+before. Full bundle: 498 tests in 47 suites, green.
+
+**Learned: a green test can be green for the wrong reason.** The assertion passed
+behind the rest of the suite and failed when run alone, because an earlier
+600-name batch elsewhere in the process had already paid the charge. A test whose
+result depends on what ran before it in the same process is not measuring what
+its name says.
+
+**What this deliberately did not fix** is now #60: the first `SemanticLinker.embed`
+after the map's own batch costs 60–130 ms where the next costs 2, it is not
+per-thread (a fresh detached thread cost 6.3 ms), and on the analysis path that
+charge lands on the main actor for the first Article after launch. What it
+actually is belongs to `NLEmbedding` and is not established here.
+
 ## 2026-08-23 — A reader can generate the field they want a map of (#27)
 
 **Built**

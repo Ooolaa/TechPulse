@@ -8,13 +8,30 @@
 > Ordered within each horizon; check items off or move them into DEVLOG entries
 > as they land.
 
-**Where the app stands:** M1–M6 complete, Knowledge Pack shipped (58 concepts
-in 8 clusters, now including Data Science / Kaggle), habit system + "Go
-deeper" + semantic zoom + full-text fetch + BYO Claude key + adaptive dark
-mode + concept-sheet navigation all landed. Feeds seed incrementally and new
-sources bootstrap outside the daily cap. Suite: 21 unit tests + 2 UI
-journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
-(A16, no Apple Intelligence — the fallback paths are first-class).
+**Where the app stands:** M1–M6 complete, and epic #2 landed on top of it —
+**a Pack is data, not code.** Two built-in Packs ship (AI Engineering, 68
+Concepts in 9 Clusters, 14 suggested Sources; Security Engineering, 56 in 7,
+with 13), a reader can **generate** a Pack from a field name they type, import
+one they were given, or open one from a **Directory** ([ADR-0012](docs/adr/0012-packs-are-found-outside-the-app.md)),
+and `PackInstaller.exportActivePack` emits the same format. The map carries
+[three kinds of edge](docs/adr/0002-three-kinds-of-concept-edge.md) — authored
+Dependencies, derived Semantic Links, observed Co-read Links — Hot Topics are
+observed from your own reading rather than curated, and reading order is
+authored with a derived fallback. Habit system, Reading Intention and reminders,
+widgets across five families, Source health, "Go deeper", Explain on word
+selection, semantic zoom, full-text fetch, BYO Claude key, adaptive dark mode
+and concept-sheet navigation are all in. Feeds seed incrementally, the daily cap
+is allocated round-robin, and new Sources bootstrap outside it.
+
+**Suite: 507 unit tests in 49 suites, and 8 UI journeys declaring 45 screenshot
+steps** (43 required, 2 conditional), verified in light and dark. Runs on the
+physical iPhone 14 Pro (A16, no Apple Intelligence — the fallback paths are
+first-class).
+
+*Measured on 2026-08-27 (#61). This paragraph is the first thing a reader — or
+an agent — takes as the current state, so it is worth re-measuring rather than
+editing by hand: the counts above come from the Pack files, `xcodebuild test`,
+and the journeys' own declared steps.*
 
 ---
 
