@@ -148,8 +148,8 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
     because it preserves the hand re-sync tax it was meant to avoid. There is one
     app. Packs are runtime data in it, the AI Engineer Pack is a built-in Pack
     file rather than a Swift `enum`, and `PackInstaller.exportActivePack` already
-    emits the format — which is the marketplace format, so nothing here was lost
-    but the two-app plan.
+    emits the format — which is the format a Directory would carry, so nothing
+    here was lost but the two-app plan.
 
     CareerPulse is retired. What came across and what was dropped is recorded
     file by file in
@@ -158,11 +158,33 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
     types across, which was the last thing that inventory still tracked. The repo
     stays as history; nothing new is built there.
 
-    *Still open from the original intent:* a **Pack marketplace** — Packs
-    installable from somewhere other than a file someone sent you. Explicitly out
-    of scope for the pack-driven epic, and it needs the trust questions answered
-    first (who authored a Pack, what a generated one may claim), so it is a
-    conversation before it is a ticket.
+    *Settled — a ticket now, not a conversation.* The item left open here was a
+    **Pack marketplace**: Packs installable from somewhere other than a file
+    someone sent you, blocked on two trust questions. Both have answers, and the
+    word is retired with them.
+
+    [ADR-0012](docs/adr/0012-packs-are-found-outside-the-app.md) answers the
+    first. The fourth way to come by a Pack is a **Directory** — a page outside
+    the app listing Pack files — and the app is not told a Pack came from one: a
+    Directory Pack is Imported like a file a friend sent, because those are the
+    same bytes arriving the same way and nothing lets the app tell them apart. No
+    browse screen, no index fetched, no server, and **no new entry on the Egress
+    list**, because the app never connects to a Directory. A fourth Origin and
+    signed Packs were both considered and rejected there; a *paid* store — item
+    17's bet — is deferred rather than rejected, and ADR-0012 forecloses none of
+    it.
+
+    The second question — what a generated Pack may claim — is answered in
+    `CONTEXT.md` under **Dependency**: generation is authorship, so a generated
+    Pack's Dependencies are Dependencies, the engine never weighs an edge by its
+    Pack's Origin, and there is one Frontier computed one way. What the reader is
+    told is the Origin, never the edge.
+
+    What is left is app-side and small. `project.yml` declares no
+    `CFBundleDocumentTypes`, and `RootTabView.onOpenURL` guards on
+    `url.scheme == "techpulse"` — so a Pack file tapped in Safari is dropped on
+    the floor, and the reader has to download it and find it again in the app's
+    own picker. That is the whole of the work.
 
 17. **Mock-exam mode + expert packs** — the business engine per template §5, and
     the strongest willingness-to-pay feature in it. Validate with one
