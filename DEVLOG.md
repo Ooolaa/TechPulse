@@ -65,6 +65,40 @@ Debugging state left on a simulator outlives the session that wrote it.
 `max_results` widens what that entry carries without lengthening the list, which
 is a change to the promise worth writing down rather than a new one.
 
+**Review found six things, and two of them were the same bug wearing other
+clothes.**
+
+- **A 200 that is not a feed still said "no matches".** Only a transport failure
+  and a `ResponseLimit` rejection reached `.nothingLearned`; an interstitial or
+  an error page parses to zero items and came back `.found(0)`. `RSSParser.read`
+  reports `isFeedDocument` — #58 added it for exactly this distinction — and this
+  path was calling `parse`, which drops it. Worse for arXiv in particular: it
+  answers a query it cannot run with **HTTP 200 and a valid Atom feed whose one
+  entry is the error**, which was being filed as an Article titled "Error" and
+  reported as "Added 1 fresh article ✓".
+- **Ten results quietly spent the Feed's day.** `syncAll` computes `addedToday`
+  over every Article with no filter on `sourceName`, so topic-search papers
+  consumed the 30/day intake allowance — while `TopicSearchService`'s own comment
+  claimed they "bypass the daily intake cap". They bypassed being *limited* by
+  it, not *spending* it. Three searches at ten papers each silenced every Source
+  until midnight, which reads as the subscriptions having died. The comment was
+  right about the intent; `addedToday` now excludes them, and a test holds it.
+- **A successful search deleted its own confirmation.** The button renders only
+  while the Concept has fewer than three Articles, so adding three or more
+  removed the button — and its "Added N ✓" and its haptic — at the instant it
+  worked. At the old limit of three a partial result still showed; at ten a
+  typical success showed nothing but a vanishing control.
+- **The new tests raced the old ones.** `StubTransport.Route` is keyed by host
+  and path, deliberately not by query, so a second suite stubbing
+  `export.arxiv.org/api/query` is stubbing the same route — and suites run in
+  parallel. Both suites now live in one `.serialized` suite, which makes the
+  collision impossible rather than unlikely.
+- **The retry had no pacing.** `.nothingLearned` invites a retry, and its
+  commonest cause is a 429. `HostPacing` documents itself as the app's "whole
+  answer to *how fast will you ask one host for things*, named once so that a
+  second fetcher cannot answer it differently" — and this was a second fetcher
+  answering it differently. The retry waits `HostPacing.betweenRequests` now.
+
 ## 2026-08-31 — The charge the Feed was supposed to be paying is not there (#60)
 
 **Nothing was built.** #60 described a 60-130 ms main-actor charge on the first

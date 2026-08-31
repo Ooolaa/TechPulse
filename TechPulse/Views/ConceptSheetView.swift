@@ -48,6 +48,11 @@ private struct ConceptDetail: View {
     @State private var findingArticles = false
     /// What the last arXiv search came to, or nil before one is run.
     @State private var searchOutcome: TopicSearchService.Outcome?
+    /// False while a refused search is cooling off. Inviting a retry from a
+    /// host that just refused, with nothing between the taps, would make this
+    /// the one fetcher in the app with its own answer to how fast it asks —
+    /// `HostPacing` exists to be that answer once (#63).
+    @State private var retryReady = true
 
     /// Concepts to jump to, grouped by what joins them and most strongly
     /// associated first (design 2d). Ordered by strength of association rather
@@ -134,7 +139,13 @@ private struct ConceptDetail: View {
 
             // Topics the feeds haven't covered yet can pull fresh matching
             // papers on demand — the content twin of "Go deeper".
-            if concept.articles.count < 3 {
+            //
+            // Kept on screen once it has something to report. The offer stands
+            // below three Articles, so a search that added three or more used to
+            // delete the button — and its "Added N ✓" and its haptic with it —
+            // at the exact moment it succeeded. The reader saw the control
+            // vanish and was told nothing (#63).
+            if concept.articles.count < 3 || searchOutcome != nil {
                 findArticlesButton
                     .padding(.top, 8)
             }
@@ -237,6 +248,11 @@ private struct ConceptDetail: View {
                 searchOutcome = await TopicSearchService.findArticles(for: concept,
                                                                       context: modelContext)
                 findingArticles = false
+                if searchOutcome == .nothingLearned {
+                    retryReady = false
+                    try? await Task.sleep(for: HostPacing.betweenRequests)
+                    retryReady = true
+                }
             }
         } label: {
             HStack(spacing: 6) {
@@ -270,7 +286,8 @@ private struct ConceptDetail: View {
         .buttonStyle(.plain)
         // A search that got an answer is done; one that did not is worth
         // repeating, and used to strand the reader until they closed the sheet.
-        .disabled(findingArticles || searchOutcome.map { $0 != .nothingLearned } ?? false)
+        .disabled(findingArticles || !retryReady
+                  || searchOutcome.map { $0 != .nothingLearned } ?? false)
         .accessibilityIdentifier("findArticles")
         .sensoryFeedback(.success, trigger: { if case .found(let n) = searchOutcome { n } else { 0 } }())
     }
