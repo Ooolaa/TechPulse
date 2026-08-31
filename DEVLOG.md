@@ -10,6 +10,56 @@
 
 ---
 
+## 2026-08-31 — The charge the Feed was supposed to be paying is not there (#60)
+
+**Nothing was built.** #60 described a 60-130 ms main-actor charge on the first
+Article after launch, and asked three questions. The phone answers all three.
+
+**Measured** on the physical iPhone 14 Pro (A16, iOS 26.6.1), one sample per
+process, the same harness and protocol as every simulator number in the ticket:
+**80 samples, 0 above 10 ms, maximum 2.9 ms.** The whole range was 2.5-2.9 ms,
+and the tightness is itself the finding — the simulator's steady state wanders
+2.4-4.2 ms with 60-136 ms excursions, the A16's does not move.
+
+The first 20 samples were not enough to say so. At the simulator's ~8% session
+rate, 0/20 happens about one time in five by luck; 60 more were run for that
+reason alone. **0/80 against an 8% rate is ~0.13%** — absent, rather than
+unobserved.
+
+**So there is nothing to fix**, and the ticket is closed as a simulator
+artefact. The strictly supportable claim is "absent on the reference device at
+iOS 26.6.1" — hardware and OS both differ from the simulator and this cannot
+separate them. For the question the app cares about, whether the Feed hitches on
+the phone this app targets, the distinction does not matter.
+
+**Learned: the fix the ticket proposed does not work, and that was worth finding
+out before the device run rather than after.** #60 suggested paying the charge
+off the main actor while `ConceptIndex.prepared` is already there. That was
+built — one throwaway embedding at the end of `SemanticLinker.meanings`, which
+is `nonisolated async` and therefore already off the caller's actor — and a
+simulator run still measured **124.8 ms on the main actor with it in place**.
+One counterexample is enough. Reverted, and the avenue is recorded as closed.
+
+**And no assertion was added, deliberately.** The ticket's third bullet asked
+for one, on the grounds that nothing in the suite would notice this cost
+doubling. It cannot be written: on the simulator the charge is intermittent at a
+rate that drifted between ~40% and 0% inside an hour, so any tight main-actor
+bound is a test that fails for reasons unrelated to whatever change is being
+tested. On the device there is no charge to bound. A flaky assertion guarding a
+cost that does not exist on real hardware is worse than no assertion at all.
+
+**What the simulator investigation did pin down**, before the phone made it
+moot: the charge is once per *process* rather than once per batch (eight
+successive 600-name batches: round 0 elevated, rounds 1-7 flat at 2.0-2.1 ms);
+it lands only ever on the first embedding, `second` and `third` measuring
+2.0-2.6 ms on every one of ~200 runs; and it needs the map rather than the
+batch — 6/32 through `ConceptIndex.prepared` over a store, against **0/24** for
+a bare `SemanticLinker.meanings` over the same 600 names.
+
+**One process habit worth keeping.** Five green runs early on nearly produced
+the report "does not reproduce". It reproduces about one run in three, and the
+five greens were luck. A performance claim measured once is not measured.
+
 ## 2026-08-27 — A Pack file tapped outside the app opens in it (#62)
 
 **Built**
