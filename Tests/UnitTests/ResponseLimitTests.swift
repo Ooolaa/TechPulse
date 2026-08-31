@@ -116,9 +116,11 @@ struct TopicSearchCapTests {
         stubArxiv(atomFeed(id: "arxiv:over-cap", padding: ResponseLimit.maxBytes))
         defer { stopStubbingArxiv() }
 
-        let tagged = await TopicSearchService.findArticles(for: concept, context: context)
+        let outcome = await TopicSearchService.findArticles(for: concept, context: context)
 
-        #expect(tagged == 0)
+        // Not `.found(0)`: an over-cap response was never parsed, so nothing is
+        // known about what arXiv sent back (#63).
+        #expect(outcome == .nothingLearned)
         #expect(try context.fetch(FetchDescriptor<Article>()).isEmpty,
                 "an over-cap response must leave nothing behind, not a partly filed Article")
     }
@@ -135,9 +137,9 @@ struct TopicSearchCapTests {
         stubArxiv(atomFeed(id: "arxiv:under-cap", padding: 0))
         defer { stopStubbingArxiv() }
 
-        let tagged = await TopicSearchService.findArticles(for: concept, context: context)
+        let outcome = await TopicSearchService.findArticles(for: concept, context: context)
 
-        #expect(tagged == 1)
+        #expect(outcome == .found(1))
         #expect(try context.fetch(FetchDescriptor<Article>()).count == 1)
     }
 }

@@ -10,6 +10,61 @@
 
 ---
 
+## 2026-08-31 — arXiv not answering stops being reported as arXiv having nothing (#63)
+
+**Built**
+- **A third answer, in the Probe's vocabulary.** `TopicSearchService.findArticles`
+  returned `Int`, and returned `0` for a 429, a timeout, no network and an
+  over-cap response alike; the sheet rendered `0` as "No new matches right now".
+  So a host that refused to answer was reported to the reader as a host with no
+  papers — a claim about arXiv's contents that nothing supported. It returns
+  `Outcome` now: `.found(Int)`, where zero is a real answer, and
+  `.nothingLearned`, which is not an answer about arXiv at all.
+  [ADR-0011](docs/adr/0011-a-source-is-offered-not-delivered.md) already had the
+  words — "a host that refused, timed out or said nothing has said nothing about
+  its URL" — and #14 already had the lesson, which is Kaggle's blog dying in 2020
+  with nothing saying so. This path had two answers where both say three.
+- **The information was there and was being dropped.** `ResponseLimit.verdict`
+  returns `.refused(status: 429)`. `findArticles` called `accepts(_:_:)`, which
+  `ResponseLimit` documents as the variant "for the callers that have nowhere to
+  put the reason". It has somewhere to put it now.
+- **A refusal no longer strands the reader.** The button was
+  `.disabled(foundCount != nil)`, so one silent failure ended the feature until
+  the sheet was closed and reopened — for a condition whose whole remedy is to
+  try again. `.nothingLearned` leaves it enabled and says so.
+- **Ten results, not three.** The offer only appears below three Articles and
+  disabled itself after one use, so the ceiling of this feature was a Concept
+  going from two Articles to five, once, ever. Ten is what the sheet displays
+  (`recentArticles.prefix(10)`), so it is the point past which more stops
+  reaching the reader.
+
+**Verified** by the unit suite — **510 tests in 49 suites**, three new: a 429 is
+`.nothingLearned`, an empty Atom reply is `.found(0)`, and a full reply files all
+ten. And live, which is the part worth having: arXiv was returning **HTTP 429
+"Rate exceeded"** to this network throughout (15.6 s, 0.4 s, 11.2 s across three
+attempts with the app's own User-Agent), so `testCoreJourney` ran against the
+real fault and `5b2b-topic-search.png` shows the sheet saying **"arXiv didn't
+answer — tap to try again"** under "APPEARS IN 0 ARTICLES". The screenshot used
+to be of the app saying something untrue.
+
+**Learned: the journey was asserting the bug.** Its wait condition was
+`says.contains("Added") || says.contains("No new matches")` — so it passed by
+being told the false thing, and would have hung for 45 s and failed on the honest
+one. A test that waits for a specific sentence is coupled to that sentence being
+right. It accepts the third outcome now, and `foundNothing` became
+`addedNothing`, because a search that was refused also leaves no Article row to
+drill into.
+
+**One self-inflicted delay worth recording.** The first journey run failed at
+onboarding — "onboarding never appeared on a wiped store". Nothing to do with
+this change: the #62 device work had written `hasOnboarded = YES` into the
+simulator by hand, and `resetStore` wipes the store but not `UserDefaults`.
+Debugging state left on a simulator outlives the session that wrote it.
+
+**No new Egress.** `export.arxiv.org` is entry 4 and stays entry 4. Raising
+`max_results` widens what that entry carries without lengthening the list, which
+is a change to the promise worth writing down rather than a new one.
+
 ## 2026-08-31 — The charge the Feed was supposed to be paying is not there (#60)
 
 **Nothing was built.** #60 described a 60-130 ms main-actor charge on the first
