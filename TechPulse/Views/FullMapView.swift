@@ -64,7 +64,7 @@ struct FullMapView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Text("\(litCount) of \(concepts.count) lit")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.textSecondary)
             }
         }
@@ -81,7 +81,7 @@ struct FullMapView: View {
                 HStack(spacing: 8) {
                     Circle().fill(stripColor(concept)).frame(width: 9, height: 9)
                     Text(concept.name)
-                        .font(.system(size: 14.5, weight: .heavy))
+                        .scaledFont(14.5, weight: .heavy)
                         .foregroundStyle(Theme.textPrimary)
                     ConceptChip(concept: concept, detailed: true)
                     Spacer()
@@ -89,7 +89,7 @@ struct FullMapView: View {
                         withAnimation(.easeOut(duration: 0.15)) { selectedConcept = nil }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(Theme.textTertiary)
                             .frame(width: 26, height: 26)
                             .background(Theme.newTint, in: Circle())
@@ -99,13 +99,13 @@ struct FullMapView: View {
                 Text(concept.conceptDefinition.isEmpty
                      ? "No definition yet — reading tagged articles fills this in."
                      : concept.conceptDefinition)
-                    .font(.system(size: 12.5))
+                    .scaledFont(12.5)
                     .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(3)
                     .lineLimit(2)
                 Button { detailConcept = concept } label: {
                     Text("Details ›")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .scaledFont(12.5, weight: .bold)
                         .foregroundStyle(Theme.stateLearning)
                 }
                 .buttonStyle(.plain)
@@ -139,7 +139,7 @@ struct FullMapView: View {
                     legendDot(Theme.stateKnown, "Known")
                     Spacer()
                     Text("pinch to zoom")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.textTertiary)
                 }
                 // Three kinds of connection (ADR-0002), keyed so the map can
@@ -164,7 +164,7 @@ struct FullMapView: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.textSecondary)
         }
     }
@@ -184,13 +184,13 @@ struct FullMapView: View {
                 }
                 if kind == .dependency {
                     Image(systemName: "arrowtriangle.right.fill")
-                        .font(.system(size: 7))
+                        .scaledFont(7)
                         .foregroundStyle(Theme.graphArrow)
                 }
             }
             .frame(width: 22, alignment: .leading)
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.textSecondary)
         }
     }
@@ -202,7 +202,7 @@ struct FullMapView: View {
                 Spacer()
                 Button { graphReset = UUID() } label: {
                     Image(systemName: "scope")
-                        .font(.system(size: 16, weight: .semibold))
+                        .scaledFont(16, weight: .semibold)
                         .foregroundStyle(Theme.textLabel)
                         .frame(width: 42, height: 42)
                         .background(Theme.card.opacity(0.94), in: Circle())

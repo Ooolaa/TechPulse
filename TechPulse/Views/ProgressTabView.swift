@@ -25,12 +25,12 @@ struct ProgressTabView: View {
                 VStack(spacing: 10) {
                     HStack {
                         Text("Progress")
-                            .font(.system(size: 24, weight: .heavy))
+                            .scaledFont(24, weight: .heavy, relativeTo: .title2)
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
                         // Don't break the chain — the streak stays in sight.
                         Text("\(readingStreakDays)-day streak")
-                            .font(.system(size: 11.5, weight: .bold))
+                            .scaledFont(11.5, weight: .bold)
                             .foregroundStyle(readingStreakDays > 0 ? Theme.stateLearning : Theme.textTertiary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 6)
@@ -73,10 +73,10 @@ struct ProgressTabView: View {
     private func statTile(_ value: String, _ label: String, _ valueColor: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 26, weight: .heavy))
+                .scaledFont(26, weight: .heavy, relativeTo: .title2)
                 .foregroundStyle(valueColor)
             Text(label)
-                .font(.system(size: 11.5, weight: .semibold))
+                .scaledFont(11.5, weight: .semibold)
                 .foregroundStyle(Theme.textTertiary)
         }
         .padding(.horizontal, 15)
@@ -95,10 +95,10 @@ struct ProgressTabView: View {
             // The Stages are the active Pack's, so the ladder is named after
             // the field the reader chose rather than the one we shipped.
             Text("\(ActivePack.inUse.field) path")
-                .font(.system(size: 14, weight: .bold))
+                .scaledFont(14, weight: .bold)
                 .foregroundStyle(Theme.textPrimary)
             Text("Dependency-ordered · from the active Pack")
-                .font(.system(size: 11.5))
+                .scaledFont(11.5)
                 .foregroundStyle(Theme.textTertiary)
 
             VStack(alignment: .leading, spacing: 0) {
@@ -124,7 +124,7 @@ struct ProgressTabView: View {
                     if stage.isComplete {
                         Circle().fill(Theme.stateKnown)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .heavy))
+                            .scaledFont(11, weight: .heavy)
                             .foregroundStyle(.white)
                     } else {
                         Circle().fill(isCurrent ? Theme.card : Theme.newTint)
@@ -132,7 +132,7 @@ struct ProgressTabView: View {
                                 isCurrent ? Theme.stateLearning : Theme.cardBorder,
                                 lineWidth: isCurrent ? 2.5 : 1.5))
                         Text("\(number)")
-                            .font(.system(size: 11, weight: .heavy))
+                            .scaledFont(11, weight: .heavy)
                             .foregroundStyle(isCurrent ? Theme.stateLearning : Theme.textTertiary)
                     }
                 }
@@ -146,11 +146,11 @@ struct ProgressTabView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(stage.title)
-                    .font(.system(size: 13.5, weight: .bold))
+                    .scaledFont(13.5, weight: .bold)
                     .foregroundStyle(stage.isComplete ? Theme.textPrimary
                                      : (isCurrent ? Theme.stateLearning : Theme.textSecondary))
                 Text(isCurrent ? "You are here — \(stage.subtitle)" : stage.subtitle)
-                    .font(.system(size: 11.5))
+                    .scaledFont(11.5)
                     .foregroundStyle(Theme.textTertiary)
                 if isCurrent {
                     HStack(spacing: 8) {
@@ -161,7 +161,7 @@ struct ProgressTabView: View {
                                        height: 6)
                         }
                         Text("\(stage.lit) of \(stage.total) dots")
-                            .font(.system(size: 11, weight: .bold))
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(Theme.stateLearning)
                     }
                     .padding(.top, 5)
@@ -176,10 +176,10 @@ struct ProgressTabView: View {
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Side quest: On-Device AI")
-                    .font(.system(size: 13.5, weight: .bold))
+                    .scaledFont(13.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                 Text("\(progress.lit) of \(progress.total) lit · your specialty lane runs in parallel")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
@@ -258,11 +258,11 @@ struct ProgressTabView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(title)
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 Text(caption)
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.textTertiary)
             }
             content()
@@ -277,12 +277,12 @@ struct ProgressTabView: View {
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Weekly quiz \(candidates.isEmpty ? "" : "ready")")
-                    .font(.system(size: 13.5, weight: .bold))
+                    .scaledFont(13.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                 Text(candidates.isEmpty
                      ? "Read a few articles first — questions come from your reading"
                      : "\(candidates.count) concepts from your reading · generated on-device")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
@@ -290,7 +290,7 @@ struct ProgressTabView: View {
                 quizRequest = QuizRequest(concepts: candidates)
             } label: {
                 Text("Start")
-                    .font(.system(size: 13, weight: .bold))
+                    .scaledFont(13, weight: .bold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 11)

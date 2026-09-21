@@ -168,6 +168,25 @@ final class GraphSimulation {
         return priorityCache
     }
 
+    /// Run the simulation out to where it was going, in one call.
+    ///
+    /// For Reduce Motion (#66), which draws the map once instead of advancing
+    /// it every frame. Freezing frame 1 of a force layout is not "the map,
+    /// still" — it is the random scatter `configure` seeds, which is worse than
+    /// the animation it replaces. So the frame that gets drawn has to be the
+    /// last one, not the first.
+    ///
+    /// The bound matches `step`'s own hard cap, so this settles exactly as far
+    /// as an animated map would have and no further; the early exit is just to
+    /// avoid spinning once `step` has gone idle and become a no-op.
+    func settle(in size: CGSize) {
+        for _ in 0..<260 {
+            let before = nodes.map(\.position)
+            step(in: size)
+            if zip(before, nodes).allSatisfy({ $0 == $1.position }) { return }
+        }
+    }
+
     /// One physics tick: node repulsion + spring attraction on edges +
     /// centering force, with damping. Goes idle once motion dies down.
     func step(in size: CGSize) {
@@ -258,6 +277,105 @@ final class GraphSimulation {
 /// The knowledge net (mockup 1c): concepts as dots, co-occurrence as edges.
 /// Node size = mastery, color = state; pinch to zoom, drag to pan, tap a dot
 /// for the concept sheet.
+/// What the map says to a reader who cannot see it (#65).
+///
+/// The Canvas draws pixels, and a Canvas is a single opaque element to
+/// VoiceOver — the knowledge map, which is the thing this app is *for*, has
+/// been silent since it was built. These are the strings it says instead, kept
+/// out of the view so they can be tested without a screen.
+///
+/// The governing rule: **anything the map communicates by drawing it has to be
+/// said here.** Colour carries mastery, a dashed ring carries the frontier, a
+/// pulsing ripple carries recency. A label that named only the Concept would
+/// hand a VoiceOver reader a list of words and keep the map's actual content
+/// for people who can see it.
+enum GraphAccessibility {
+    struct Element: Identifiable {
+        let name: String
+        let label: String
+        var id: String { name }
+    }
+
+    private static func stateWord(_ state: Concept.MasteryState) -> String {
+        switch state {
+        case .new: "not started"
+        case .learning: "learning"
+        case .known: "known"
+        }
+    }
+
+    static func label(name: String, state: Concept.MasteryState,
+                      isFrontier: Bool, isRecent: Bool) -> String {
+        var parts = [name, stateWord(state)]
+        if isFrontier { parts.append("ready to learn") }
+        // The ripple is the one cue that a reader with Reduce Motion on also
+        // loses, so this line carries it for two audiences, not one.
+        if isRecent { parts.append("new today") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The overview a sighted reader gets from the colours at a glance, said
+    /// once on the container — so landing on the map does not mean walking
+    /// seventy dots to find out what shape it is in.
+    static func summary(nodes: [GraphSimulation.Node]) -> String {
+        let known = nodes.filter { $0.state == .known }.count
+        let learning = nodes.filter { $0.state == .learning }.count
+        let new = nodes.count - known - learning
+        return "\(nodes.count) concepts: \(known) known, \(learning) learning, \(new) not started"
+    }
+
+    /// Every dot, in reading order — grouped so a cluster is heard as a cluster.
+    ///
+    /// Two things this deliberately does *not* inherit from the drawing code.
+    /// It does not cull: the visual label pass drops labels that would collide,
+    /// which answers crowding on a screen and answers nothing here, so a culled
+    /// dot would simply cease to exist for a VoiceOver reader. And it does not
+    /// order by position: the layout is a physics result, so walking it
+    /// spatially means walking it in an order that changes between launches.
+    static func elements(nodes: [GraphSimulation.Node],
+                         frontier: Set<String>,
+                         recent: Set<String>,
+                         clusterOf: (String) -> String = { _ in "" }) -> [Element] {
+        var order: [String] = []
+        var grouped: [String: [GraphSimulation.Node]] = [:]
+        for node in nodes {
+            let cluster = clusterOf(node.name)
+            if grouped[cluster] == nil { order.append(cluster) }
+            grouped[cluster, default: []].append(node)
+        }
+        return order.flatMap { cluster in
+            (grouped[cluster] ?? []).map { node in
+                Element(name: node.name,
+                        label: label(name: node.name, state: node.state,
+                                     isFrontier: frontier.contains(node.name),
+                                     isRecent: recent.contains(node.name)))
+            }
+        }
+    }
+
+    /// The same walk, from the Concepts the view was handed.
+    ///
+    /// The view builds from these rather than from `sim.nodes` because
+    /// `GraphSimulation` is deliberately not `@Observable` — the Canvas reads
+    /// it directly every frame — so a body that read node state would not be
+    /// re-evaluated when mastery changed, and VoiceOver would go on reporting
+    /// the states the map had at launch. Delegates rather than reimplements, so
+    /// the ordering and labelling rules have one home.
+    static func elements(concepts: [Concept],
+                         frontier: Set<String>,
+                         recent: Set<String>) -> [Element] {
+        let category = Dictionary(concepts.map { ($0.name, $0.category) },
+                                  uniquingKeysWith: { first, _ in first })
+        let nodes = concepts.map { concept -> GraphSimulation.Node in
+            var node = GraphSimulation.Node(name: concept.name, position: .zero)
+            node.state = concept.masteryState
+            return node
+        }
+        return elements(nodes: nodes, frontier: frontier, recent: recent,
+                        clusterOf: { category[$0] ?? "" })
+    }
+}
+
 struct ForceGraphView: View {
     let concepts: [Concept]
     let links: [ConceptLink]
@@ -267,6 +385,10 @@ struct ForceGraphView: View {
     var recent: Set<String> = []          // pulsing glow: dots added by recent reading
     var clusterAnchored = false           // archipelago layout for the full map
     var onSelect: (String) -> Void
+
+    /// Drives both halves of #66: it picks the still `Canvas` over the
+    /// `TimelineView`, and it holds the ripple at a fixed phase.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var sim = GraphSimulation()
     @State private var scale: CGFloat = 1
@@ -319,111 +441,145 @@ struct ForceGraphView: View {
         }
     }
 
-    var body: some View {
-        GeometryReader { geo in
+    /// The map, drawn every frame or drawn once (#66).
+    ///
+    /// Reduce Motion removes the `TimelineView` rather than feeding it a frozen
+    /// date, so the setting also stops the 30fps redraw and the O(n²) step loop
+    /// behind it instead of merely hiding their output — a map that is still on
+    /// screen should be still in the battery too.
+    ///
+    /// `settle` runs the layout out first, because the honest static frame is
+    /// the simulation's last one, not its first: frame 1 is the random scatter
+    /// `configure` seeds.
+    @ViewBuilder
+    private var mapCanvas: some View {
+        if reduceMotion {
+            Canvas { ctx, size in
+                sim.settle(in: size)
+                draw(&ctx, size: size, pulsePhase: nil)
+            }
+        } else {
             TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
                 Canvas { ctx, size in
                     sim.step(in: size)
-                    let pulsePhase = timeline.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: 1.4) / 1.4   // 0→1 loop
-                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                    ctx.translateBy(x: offset.width + center.x * (1 - scale),
-                                    y: offset.height + center.y * (1 - scale))
-                    ctx.scaleBy(x: scale, y: scale)
-
-                    // Semantic zoom: when zooming IN, positions spread apart but
-                    // dots/lines/text keep constant screen size (÷s) — so overlap
-                    // at overview genuinely resolves as you zoom. Zoomed out
-                    // (scale ≤ 1) everything behaves as before.
-                    let s = max(1, scale)
-
-                    // Island names behind the dots.
-                    for label in sim.clusterLabels {
-                        ctx.draw(
-                            Text(label.name.uppercased())
-                                .font(.system(size: 11 / s, weight: .heavy))
-                                .foregroundStyle(Theme.textTertiary.opacity(0.45)),
-                            at: CGPoint(x: label.position.x, y: label.position.y - 58)
-                        )
-                    }
-
-                    for edge in sim.edges {
-                        let from = sim.nodes[edge.a].position
-                        let to = sim.nodes[edge.b].position
-                        var path = Path()
-                        path.move(to: from)
-                        path.addLine(to: to)
-                        // Dash and arrowhead are shape cues, so the three kinds
-                        // stay apart in dark mode and in greyscale, not only by
-                        // hue.
-                        ctx.stroke(path, with: .color(Self.edgeColor(edge.kind)),
-                                   style: StrokeStyle(
-                                       lineWidth: edge.width / s,
-                                       dash: edge.kind == .semantic ? [5 / s, 4 / s] : []))
-                        if edge.directed {
-                            // Arrowhead just outside the target node's radius.
-                            let angle = atan2(to.y - from.y, to.x - from.x)
-                            let targetR = sim.nodes[edge.b].radius / s
-                            let tip = CGPoint(x: to.x - cos(angle) * (targetR + 3 / s),
-                                              y: to.y - sin(angle) * (targetR + 3 / s))
-                            var arrow = Path()
-                            arrow.move(to: tip)
-                            arrow.addLine(to: CGPoint(x: tip.x - cos(angle - 0.45) * 7 / s,
-                                                      y: tip.y - sin(angle - 0.45) * 7 / s))
-                            arrow.addLine(to: CGPoint(x: tip.x - cos(angle + 0.45) * 7 / s,
-                                                      y: tip.y - sin(angle + 0.45) * 7 / s))
-                            arrow.closeSubpath()
-                            ctx.fill(arrow, with: .color(Theme.graphArrow))
-                        }
-                    }
-                    for node in sim.nodes {
-                        let radius = node.radius / s
-                        let rect = CGRect(x: node.position.x - radius,
-                                          y: node.position.y - radius,
-                                          width: radius * 2, height: radius * 2)
-                        ctx.fill(Path(ellipseIn: rect), with: .color(nodeColor(node.state)))
-                        if frontier.contains(node.name) {
-                            let ring = rect.insetBy(dx: -5 / s, dy: -5 / s)
-                            ctx.stroke(Path(ellipseIn: ring),
-                                       with: .color(Theme.stateLearning),
-                                       style: StrokeStyle(lineWidth: 2.5 / s, dash: [4 / s, 3 / s]))
-                        }
-                        if recent.contains(node.name) {
-                            // Expanding, fading ripple — today's reading grew this dot.
-                            let spread = (4 + 10 * pulsePhase) / s
-                            let ripple = rect.insetBy(dx: -spread, dy: -spread)
-                            ctx.stroke(Path(ellipseIn: ripple),
-                                       with: .color(Theme.stateLearning.opacity(0.75 * (1 - pulsePhase))),
-                                       lineWidth: 2.5 / s)
-                        }
-                    }
-
-                    // Label pass: collision-culled so text never overlaps.
-                    // Priority: frontier dots, then biggest mastery. Zooming in
-                    // spreads positions while labels stay screen-sized, so more
-                    // and more labels fit; past 1.8× every dot is eligible.
-                    var occupied: [CGRect] = []
-                    let byPriority = sim.labelPriority(frontier: frontier)
-                    for index in byPriority {
-                        let node = sim.nodes[index]
-                        guard node.radius > 9 || frontier.contains(node.name) || scale > 1.8 else { continue }
-                        let radius = node.radius / s
-                        let width = CGFloat(node.name.count) * 11 * 0.62 / s
-                        let height = 16 / s
-                        let labelRect = CGRect(x: node.position.x - width / 2,
-                                               y: node.position.y + radius + 3 / s,
-                                               width: width, height: height)
-                        guard !occupied.contains(where: { $0.intersects(labelRect) }) else { continue }
-                        occupied.append(labelRect.insetBy(dx: -6 / s, dy: -3 / s))
-                        ctx.draw(
-                            Text(node.name)
-                                .font(.system(size: 11 / s, weight: .semibold))
-                                .foregroundStyle(Theme.textLabel),
-                            at: CGPoint(x: node.position.x, y: node.position.y + radius + 11 / s)
-                        )
-                    }
+                    draw(&ctx, size: size,
+                         pulsePhase: timeline.date.timeIntervalSinceReferenceDate
+                             .truncatingRemainder(dividingBy: 1.4) / 1.4)   // 0→1 loop
                 }
             }
+        }
+    }
+
+    /// One frame. `pulsePhase` is nil when motion is reduced.
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, pulsePhase: Double?) {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        ctx.translateBy(x: offset.width + center.x * (1 - scale),
+                        y: offset.height + center.y * (1 - scale))
+        ctx.scaleBy(x: scale, y: scale)
+
+        // Semantic zoom: when zooming IN, positions spread apart but
+        // dots/lines/text keep constant screen size (÷s) — so overlap
+        // at overview genuinely resolves as you zoom. Zoomed out
+        // (scale ≤ 1) everything behaves as before.
+        let s = max(1, scale)
+
+        // Island names behind the dots.
+        for label in sim.clusterLabels {
+            ctx.draw(
+                Text(label.name.uppercased())
+                    .font(.system(size: 11 / s, weight: .heavy))
+                    .foregroundStyle(Theme.textTertiary.opacity(0.45)),
+                at: CGPoint(x: label.position.x, y: label.position.y - 58)
+            )
+        }
+
+        for edge in sim.edges {
+            let from = sim.nodes[edge.a].position
+            let to = sim.nodes[edge.b].position
+            var path = Path()
+            path.move(to: from)
+            path.addLine(to: to)
+            // Dash and arrowhead are shape cues, so the three kinds
+            // stay apart in dark mode and in greyscale, not only by
+            // hue.
+            ctx.stroke(path, with: .color(Self.edgeColor(edge.kind)),
+                       style: StrokeStyle(
+                           lineWidth: edge.width / s,
+                           dash: edge.kind == .semantic ? [5 / s, 4 / s] : []))
+            if edge.directed {
+                // Arrowhead just outside the target node's radius.
+                let angle = atan2(to.y - from.y, to.x - from.x)
+                let targetR = sim.nodes[edge.b].radius / s
+                let tip = CGPoint(x: to.x - cos(angle) * (targetR + 3 / s),
+                                  y: to.y - sin(angle) * (targetR + 3 / s))
+                var arrow = Path()
+                arrow.move(to: tip)
+                arrow.addLine(to: CGPoint(x: tip.x - cos(angle - 0.45) * 7 / s,
+                                          y: tip.y - sin(angle - 0.45) * 7 / s))
+                arrow.addLine(to: CGPoint(x: tip.x - cos(angle + 0.45) * 7 / s,
+                                          y: tip.y - sin(angle + 0.45) * 7 / s))
+                arrow.closeSubpath()
+                ctx.fill(arrow, with: .color(Theme.graphArrow))
+            }
+        }
+        for node in sim.nodes {
+            let radius = node.radius / s
+            let rect = CGRect(x: node.position.x - radius,
+                              y: node.position.y - radius,
+                              width: radius * 2, height: radius * 2)
+            ctx.fill(Path(ellipseIn: rect), with: .color(nodeColor(node.state)))
+            if frontier.contains(node.name) {
+                let ring = rect.insetBy(dx: -5 / s, dy: -5 / s)
+                ctx.stroke(Path(ellipseIn: ring),
+                           with: .color(Theme.stateLearning),
+                           style: StrokeStyle(lineWidth: 2.5 / s, dash: [4 / s, 3 / s]))
+            }
+            if recent.contains(node.name) {
+                // Expanding, fading ripple — today's reading grew this dot.
+                    // Reduce Motion is handed a fixed phase rather than no ring:
+                    // the ripple says "today's reading grew this dot", which is
+                    // information. Dropping it would make the setting cost the
+                    // reader a fact, and settings that quietly remove content are
+                    // how accessibility features come to be seen as lesser modes.
+                    let phase = pulsePhase ?? 0.35
+                    let spread = (4 + 10 * phase) / s
+                let ripple = rect.insetBy(dx: -spread, dy: -spread)
+                ctx.stroke(Path(ellipseIn: ripple),
+                               with: .color(Theme.stateLearning
+                                   .opacity(pulsePhase == nil ? 0.5 : 0.75 * (1 - phase))),
+                           lineWidth: 2.5 / s)
+            }
+        }
+
+        // Label pass: collision-culled so text never overlaps.
+        // Priority: frontier dots, then biggest mastery. Zooming in
+        // spreads positions while labels stay screen-sized, so more
+        // and more labels fit; past 1.8× every dot is eligible.
+        var occupied: [CGRect] = []
+        let byPriority = sim.labelPriority(frontier: frontier)
+        for index in byPriority {
+            let node = sim.nodes[index]
+            guard node.radius > 9 || frontier.contains(node.name) || scale > 1.8 else { continue }
+            let radius = node.radius / s
+            let width = CGFloat(node.name.count) * 11 * 0.62 / s
+            let height = 16 / s
+            let labelRect = CGRect(x: node.position.x - width / 2,
+                                   y: node.position.y + radius + 3 / s,
+                                   width: width, height: height)
+            guard !occupied.contains(where: { $0.intersects(labelRect) }) else { continue }
+            occupied.append(labelRect.insetBy(dx: -6 / s, dy: -3 / s))
+            ctx.draw(
+                Text(node.name)
+                    .font(.system(size: 11 / s, weight: .semibold))
+                    .foregroundStyle(Theme.textLabel),
+                at: CGPoint(x: node.position.x, y: node.position.y + radius + 11 / s)
+            )
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            mapCanvas
             .contentShape(Rectangle())
             .onTapGesture { location in
                 let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
@@ -466,5 +622,44 @@ struct ForceGraphView: View {
             }
         }
         .accessibilityIdentifier("knowledgeGraph")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Knowledge map")
+        .accessibilityValue(GraphAccessibility.summary(nodes: accessibilityNodes))
+        .accessibilityChildren { accessibilityDots }
+    }
+
+    /// The dots as VoiceOver meets them (#65).
+    ///
+    /// `accessibilityChildren` is the documented way to give a `Canvas` — which
+    /// is one opaque element to VoiceOver, drawing being invisible to it — a
+    /// walkable tree. These views are never rendered; only their accessibility
+    /// is used, which is why a plain `VStack` of buttons is enough and no
+    /// layout here has to resemble the map.
+    ///
+    /// They are `Button`s rather than `Text` so activating one does what
+    /// tapping a dot does: `onSelect` opens the glossary strip on the name.
+    /// That is the fallback path ROADMAP names — with the strip as the detail
+    /// surface, a VoiceOver reader gets the same two-step the map gives
+    /// everyone else, instead of a read-only list of concept names.
+    private var accessibilityDots: some View {
+        VStack {
+            ForEach(GraphAccessibility.elements(concepts: concepts,
+                                                frontier: frontier,
+                                                recent: recent)) { element in
+                Button(element.label) { onSelect(element.name) }
+            }
+        }
+    }
+
+    /// Mastery states for the container's summary, taken from the Concepts
+    /// rather than `sim.nodes` for the reason `GraphAccessibility.elements`
+    /// gives: the simulation is not observable, so a body reading it would
+    /// report launch-time state forever.
+    private var accessibilityNodes: [GraphSimulation.Node] {
+        concepts.map { concept in
+            var node = GraphSimulation.Node(name: concept.name, position: .zero)
+            node.state = concept.masteryState
+            return node
+        }
     }
 }

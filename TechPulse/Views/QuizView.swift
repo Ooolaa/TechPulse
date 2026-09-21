@@ -20,10 +20,10 @@ struct QuizView: View {
             if loading {
                 VStack(spacing: 10) {
                     Text("Preparing your quiz…")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(Theme.textSecondary)
                     Text("generated on-device · works offline")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textTertiary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -48,7 +48,7 @@ struct QuizView: View {
             HStack {
                 Button { dismiss() } label: {
                     Text("✕")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 38, height: 38)
                         .background(Theme.card, in: Circle())
@@ -57,11 +57,11 @@ struct QuizView: View {
                 .buttonStyle(.plain)
                 Spacer()
                 Text("Weekly quiz")
-                    .font(.system(size: 13, weight: .bold))
+                    .scaledFont(13, weight: .bold)
                     .foregroundStyle(Theme.textLabel)
                 Spacer()
                 Text("\(index + 1) / \(questions.count)")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.textTertiary)
                     .frame(minWidth: 38, alignment: .trailing)
             }
@@ -78,14 +78,14 @@ struct QuizView: View {
                     // Cluster, not concept name — the name would spoil
                     // "which concept does this describe" questions.
                     Text(concepts.first { $0.name == question.conceptName }?.category ?? "Review")
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(Theme.stateLearning)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Theme.learningTint, in: Capsule())
 
                     Text(question.question)
-                        .font(.system(size: 21, weight: .heavy))
+                        .scaledFont(21, weight: .heavy, relativeTo: .title2)
                         .foregroundStyle(Theme.textPrimary)
                         .lineSpacing(4)
                         .padding(.top, 14)
@@ -99,10 +99,10 @@ struct QuizView: View {
 
                     HStack(spacing: 7) {
                         Image(systemName: "smallcircle.filled.circle")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                         Text("Generated on-device from your reading — works offline")
                     }
-                    .font(.system(size: 11.5))
+                    .scaledFont(11.5)
                     .foregroundStyle(Theme.textTertiary)
                     .padding(.top, 16)
                 }
@@ -114,7 +114,7 @@ struct QuizView: View {
                 if checked { advance() } else { check() }
             } label: {
                 Text(checked ? (index + 1 == questions.count ? "See results" : "Next question") : "Check answer")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(16, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(selected == nil ? Theme.stateNew : Theme.stateLearning,
@@ -149,14 +149,14 @@ struct QuizView: View {
         } label: {
             HStack(spacing: 10) {
                 Text(question.options[optionIndex])
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .scaledFont(14.5, weight: .semibold)
                     .foregroundStyle(Theme.textStrong)
                     .lineSpacing(3)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if (checked && isCorrect) || (!checked && isSelected) {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .heavy))
+                        .scaledFont(11, weight: .heavy)
                         .foregroundStyle(.white)
                         .frame(width: 22, height: 22)
                         .background(checked ? Theme.stateKnown : Theme.stateLearning, in: Circle())
@@ -227,10 +227,10 @@ struct QuizResultView: View {
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 1) {
                     Text("\(score)/\(results.count)")
-                        .font(.system(size: 26, weight: .heavy))
+                        .scaledFont(26, weight: .heavy, relativeTo: .title2)
                         .foregroundStyle(Theme.stateKnown)
                     Text("correct")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .scaledFont(10.5, weight: .semibold)
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
@@ -238,18 +238,18 @@ struct QuizResultView: View {
             .padding(.top, 34)
 
             Text(score * 2 >= results.count ? "Strong week" : "Keep reading")
-                .font(.system(size: 23, weight: .heavy))
+                .scaledFont(23, weight: .heavy, relativeTo: .title2)
                 .foregroundStyle(Theme.textPrimary)
                 .padding(.top, 16)
             Text("Quiz results update your knowledge map.")
-                .font(.system(size: 13.5))
+                .scaledFont(13.5)
                 .foregroundStyle(Theme.textSecondary)
                 .padding(.top, 5)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
                     Text("Mastery changes")
-                        .font(.system(size: 11, weight: .bold))
+                        .scaledFont(11, weight: .bold)
                         .foregroundStyle(Theme.textTertiary)
                         .textCase(.uppercase)
                         .kerning(0.8)
@@ -264,7 +264,7 @@ struct QuizResultView: View {
 
             Button(action: onDone) {
                 Text("Done")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Theme.textPrimary, in: RoundedRectangle(cornerRadius: 16))
@@ -284,19 +284,19 @@ struct QuizResultView: View {
                 Circle().fill(stateColor(after)).frame(width: 11, height: 11)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(result.concept.name)
-                        .font(.system(size: 14.5, weight: .bold))
+                        .scaledFont(14.5, weight: .bold)
                         .foregroundStyle(Theme.textPrimary)
                     Text(result.passed
                          ? (result.before == after ? "+0.3 mastery" : "\(stateName(result.before)) → \(stateName(after))")
                          : "missed — queued for next week")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
             Spacer()
             if result.passed {
                 Text("+0.3")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(stateColor(after))
             }
         }

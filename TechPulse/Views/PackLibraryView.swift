@@ -80,19 +80,19 @@ struct PackLibraryView: View {
             if let active {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(active.field)
-                        .font(.system(size: 17, weight: .heavy))
+                        .scaledFont(17, weight: .heavy, relativeTo: .title3)
                         .foregroundStyle(Theme.textPrimary)
                     Text(summary(concepts: active.conceptNames.count,
                                  clusters: active.clusterOrder.count,
                                  origin: active.packOrigin))
-                        .font(.system(size: 12.5))
+                        .scaledFont(12.5)
                         .foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, 2)
                 .accessibilityIdentifier("activePack")
             } else {
                 Text("No Pack installed")
-                    .font(.system(size: 15))
+                    .scaledFont(15)
                     .foregroundStyle(Theme.textSecondary)
             }
         } header: {
@@ -125,7 +125,7 @@ struct PackLibraryView: View {
         Section {
             Button { isImporting = true } label: {
                 Text("Import a Pack file…")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.stateLearning)
             }
             .accessibilityIdentifier("importPack")
@@ -146,7 +146,7 @@ struct PackLibraryView: View {
         Section {
             Button { isGenerating = true } label: {
                 Text("Generate a Pack…")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.stateLearning)
             }
             .accessibilityIdentifier("generatePackRow")
@@ -161,16 +161,16 @@ struct PackLibraryView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(field)
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.textPrimary)
                 Text(detail)
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.textTertiary)
             }
             Spacer()
             if isActive {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.stateKnown)
                     .accessibilityLabel("Active")
             }
@@ -317,23 +317,23 @@ struct PackSourceOfferView: View {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .scaledFont(15, weight: .medium)
                                         .foregroundStyle(Theme.textPrimary)
                                     if wasRefused {
                                         Text("Didn't answer as a feed — not added")
-                                            .font(.system(size: 12))
+                                            .scaledFont(12)
                                             .foregroundStyle(Theme.danger)
                                             .accessibilityIdentifier("refusedSource")
                                     } else {
                                         Text(source.category)
-                                            .font(.system(size: 12))
+                                            .scaledFont(12)
                                             .foregroundStyle(Theme.textTertiary)
                                     }
                                 }
                                 Spacer()
                                 Image(systemName: accepted.contains(source.url)
                                       ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 19))
+                                    .scaledFont(19, relativeTo: .title3)
                                     .foregroundStyle(wasRefused ? Theme.danger
                                                      : accepted.contains(source.url)
                                                        ? Theme.stateKnown : Theme.stateNew)

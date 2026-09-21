@@ -96,3 +96,96 @@ struct CardBackground: ViewModifier {
 extension View {
     func techPulseCard() -> some View { modifier(CardBackground()) }
 }
+
+// MARK: - Dynamic Type
+
+/// How large the reader has asked text to be, as UIKit spells it.
+///
+/// `UIFontMetrics` scales against a `UIContentSizeCategory`, and SwiftUI hands
+/// views a `DynamicTypeSize`. There is no public bridge between the two, so the
+/// mapping is written out here rather than inferred — which also makes it
+/// testable, and makes the scaling work under an overridden
+/// `.dynamicTypeSize()` in a preview or a test, where reading the app-wide
+/// category would quietly report the device's setting instead.
+extension DynamicTypeSize {
+    var contentSizeCategory: UIContentSizeCategory {
+        switch self {
+        case .xSmall: .extraSmall
+        case .small: .small
+        case .medium: .medium
+        case .large: .large
+        case .xLarge: .extraLarge
+        case .xxLarge: .extraExtraLarge
+        case .xxxLarge: .extraExtraExtraLarge
+        case .accessibility1: .accessibilityMedium
+        case .accessibility2: .accessibilityLarge
+        case .accessibility3: .accessibilityExtraLarge
+        case .accessibility4: .accessibilityExtraExtraLarge
+        case .accessibility5: .accessibilityExtraExtraExtraLarge
+        @unknown default: .large
+        }
+    }
+}
+
+/// Dynamic Type for a design that specifies type in exact points.
+///
+/// `design/TechPulse_Screens.dc.html` draws text at 11.5, 13.5, 23… and
+/// `Font.system(size:)` pins those numbers: a reader who has raised the system
+/// text size gets the same 13.5pt back. SwiftUI's `relativeTo:` escape hatch is
+/// on `Font.custom(_:size:relativeTo:)`, which wants a font family name and so
+/// does not apply to the system face. So the scaling is done here instead,
+/// through the same `UIFontMetrics` curve the built-in text styles ride.
+///
+/// The design's number stays the number at the default setting, which is why
+/// this is a scaling layer over the existing scale rather than a rewrite of it
+/// onto `.body`/`.caption`: every screen keeps the proportions it was drawn
+/// with, and only the reader's setting moves them. "Stays" to within
+/// `UIFontMetrics`' ⅓-point grid — whole sizes come back untouched and the
+/// half-point ones round up by 1/6pt, which is Apple's arithmetic and below
+/// the threshold of anything visible.
+private struct ScaledSystemFont: ViewModifier {
+    /// Read so the body re-renders when the reader changes the setting, and so
+    /// the scaling honours an override rather than the device-wide category.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let size: CGFloat
+    let weight: Font.Weight
+    let style: UIFont.TextStyle
+
+    func body(content: Content) -> some View {
+        let metrics = UIFontMetrics(forTextStyle: style)
+        let scaled = metrics.scaledValue(
+            for: size,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: typeSize.contentSizeCategory)
+        )
+        return content.font(.system(size: scaled, weight: weight))
+    }
+}
+
+extension View {
+    /// The design's point size, scaled to the reader's Dynamic Type setting.
+    ///
+    /// Drop-in for `.font(.system(size:weight:))` on prose. `relativeTo` picks
+    /// the curve: `.body` for running text, `.title2`/`.headline` for display
+    /// type, which flatten out at the accessibility sizes so a headline does
+    /// not consume the screen before the paragraph under it has grown.
+    func scaledFont(_ size: CGFloat,
+                    weight: Font.Weight = .regular,
+                    relativeTo style: UIFont.TextStyle = .body) -> some View {
+        modifier(ScaledSystemFont(size: size, weight: weight, style: style))
+    }
+}
+
+/// The point size a design number becomes at a given setting.
+///
+/// The modifier above is a `View`, so it cannot be asserted on directly; this
+/// is the same arithmetic, exposed so the scaling itself can be tested.
+enum ScaledType {
+    static func size(_ size: CGFloat,
+                     relativeTo style: UIFont.TextStyle = .body,
+                     at typeSize: DynamicTypeSize) -> CGFloat {
+        UIFontMetrics(forTextStyle: style).scaledValue(
+            for: size,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: typeSize.contentSizeCategory)
+        )
+    }
+}

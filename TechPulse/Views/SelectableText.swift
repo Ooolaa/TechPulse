@@ -11,10 +11,18 @@ import UIKit
 /// prose for disambiguation.
 struct SelectableText: UIViewRepresentable {
     let text: String
+    /// The reader's in-app **Text size** choice, before Dynamic Type is applied
+    /// to it. It is a starting point, not the final size — see `updateUIView`.
     var fontSize: CGFloat = 15
     var lineSpacing: CGFloat = 6
     var textColor: UIColor = UIColor(Theme.textBody)
     var onExplain: ((String, String) -> Void)?
+
+    /// Read so that changing the system text size re-runs `updateUIView`.
+    /// Without it this view keeps whatever size it was built with: a
+    /// `UIViewRepresentable` is only updated when something it reads changes,
+    /// and the font below is otherwise a function of `fontSize` alone.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -31,15 +39,36 @@ struct SelectableText: UIViewRepresentable {
         // links. The canonical URL is already a toolbar button.
         view.delegate = context.coordinator
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // Belt to the braces of reading `dynamicTypeSize` above: this keeps the
+        // text right if the category changes while the view is alive but off
+        // screen, where SwiftUI may not re-run `updateUIView` promptly.
+        view.adjustsFontForContentSizeCategory = true
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
+
+        // Article prose is the one surface where Dynamic Type is not optional,
+        // and it is the one surface a `.system(size:)` audit never reaches —
+        // the body is drawn by UIKit here, not by SwiftUI (#67).
+        //
+        // The in-app **Text size** picker keeps its meaning: `fontSize` is the
+        // base the reader chose, and the system setting scales it, the way
+        // Books and Safari Reader treat their own size controls. Reading the
+        // system setting *instead* would throw away a preference the reader
+        // set deliberately; ignoring it — which is what this did — hands a
+        // reader on AX5 the same 15pt as everyone else.
+        let metrics = UIFontMetrics(forTextStyle: .body)
+        let scaled = metrics.scaledFont(for: .systemFont(ofSize: fontSize))
+
+        // Leading is part of the design at 15pt and becomes a crush at 40pt, so
+        // it grows by the same ratio the glyphs did rather than staying at 6.
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = lineSpacing
+        paragraph.lineSpacing = lineSpacing * (scaled.pointSize / fontSize)
+
         view.attributedText = NSAttributedString(string: text, attributes: [
-            .font: UIFont.systemFont(ofSize: fontSize),
+            .font: scaled,
             .foregroundColor: textColor,
             .paragraphStyle: paragraph,
         ])

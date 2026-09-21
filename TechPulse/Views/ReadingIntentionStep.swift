@@ -34,11 +34,11 @@ struct ReadingIntentionStep: View {
         VStack(alignment: .leading, spacing: 0) {
             if showsHeading {
                 Text("When do you read?")
-                    .font(.system(size: 26, weight: .heavy))
+                    .scaledFont(26, weight: .heavy, relativeTo: .title2)
                     .foregroundStyle(Theme.textPrimary)
                     .padding(.top, 22)
                 Text("A habit sticks to one you already have. We'll nudge you then — and stay quiet on days you've already read.")
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(3)
                     .padding(.top, 8)
@@ -68,7 +68,7 @@ struct ReadingIntentionStep: View {
                     set: { intention.routine = $0 }
                 ))
                 .focused($writingFocused)
-                .font(.system(size: 15))
+                .scaledFont(15)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
@@ -78,7 +78,7 @@ struct ReadingIntentionStep: View {
             }
 
             DatePicker("At", selection: time, displayedComponents: .hourAndMinute)
-                .font(.system(size: 15, weight: .semibold))
+                .scaledFont(15, weight: .semibold)
                 .foregroundStyle(Theme.textPrimary)
                 .padding(.top, 14)
                 .accessibilityIdentifier("intentionTime")
@@ -93,7 +93,7 @@ struct ReadingIntentionStep: View {
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("You'll see")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .kerning(0.8)
                 .textCase(.uppercase)
                 .foregroundStyle(Theme.textTertiary)
@@ -103,14 +103,14 @@ struct ReadingIntentionStep: View {
                 RoundedRectangle(cornerRadius: 9)
                     .fill(Theme.stateLearning)
                     .frame(width: 38, height: 38)
-                    .overlay(Text("TP").font(.system(size: 13, weight: .heavy))
+                    .overlay(Text("TP").scaledFont(13, weight: .heavy)
                         .foregroundStyle(.white))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(words.title)
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.textPrimary)
                     Text(words.body)
-                        .font(.system(size: 13))
+                        .scaledFont(13)
                         .foregroundStyle(Theme.textStrong)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -121,7 +121,7 @@ struct ReadingIntentionStep: View {
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.cardBorder, lineWidth: 1))
 
             Text("Nothing arrives on a day you have already read.")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.textTertiary)
         }
     }
@@ -132,7 +132,7 @@ struct ReadingIntentionStep: View {
                              _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(isSelected ? "✓ \(label)" : label)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(isSelected ? Theme.card : Theme.textLabel)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)

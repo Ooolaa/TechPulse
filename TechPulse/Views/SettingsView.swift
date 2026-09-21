@@ -122,9 +122,9 @@ struct SettingsView: View {
                             Toggle(isOn: Bindable(source).isEnabled) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .scaledFont(15, weight: .medium)
                                     Text(source.url.host() ?? source.url.absoluteString)
-                                        .font(.system(size: 12))
+                                        .scaledFont(12)
                                         .foregroundStyle(Theme.textTertiary)
                                     if let reading = health[source.persistentModelID] {
                                         SourceHealthLine(health: reading)
@@ -197,7 +197,7 @@ struct SettingsView: View {
                         if notificationsRefused {
                             Link("Notifications are off for TechPulse — turn them on in Settings",
                                  destination: URL(string: UIApplication.openSettingsURLString)!)
-                                .font(.system(size: 13))
+                                .scaledFont(13)
                                 .foregroundStyle(Theme.stateLearning)
                         }
                     }
@@ -284,7 +284,7 @@ struct SourceHealthLine: View {
 
     var body: some View {
         Text(summary)
-            .font(.system(size: 12))
+            .scaledFont(12)
             .foregroundStyle(warrantsAttention ? Theme.danger : Theme.textTertiary)
             .accessibilityIdentifier("sourceHealth")
     }
@@ -354,7 +354,7 @@ struct SettingsHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 13.5, weight: .heavy))
+            .scaledFont(13.5, weight: .heavy)
             .kerning(0.5)
             .foregroundStyle(Theme.textPrimary)
             .textCase(.uppercase)

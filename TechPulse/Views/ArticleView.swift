@@ -58,7 +58,7 @@ struct ArticleView: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("Explaining “\(explaining)”…")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .scaledFont(12.5, weight: .semibold)
                             .foregroundStyle(Theme.textPrimary)
                     }
                     .padding(.horizontal, 14)
@@ -132,12 +132,12 @@ struct ArticleView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(article.sourceName.uppercased()) · \(article.publishedAt.formatted(date: .abbreviated, time: .omitted))")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .scaledFont(11.5, weight: .semibold)
                     .foregroundStyle(Theme.textTertiary)
                     .kerning(0.6)
 
                 Text(article.title)
-                    .font(.system(size: 23, weight: .heavy))
+                    .scaledFont(23, weight: .heavy, relativeTo: .title2)
                     .foregroundStyle(Theme.textPrimary)
                     .lineSpacing(3)
                     .textSelection(.enabled)
@@ -158,7 +158,7 @@ struct ArticleView: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("Fetching the full article from \(article.sourceName)…")
-                            .font(.system(size: 12.5))
+                            .scaledFont(12.5)
                             .foregroundStyle(Theme.textSecondary)
                     }
                     .padding(.top, 16)
@@ -192,16 +192,16 @@ struct ArticleView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: "smallcircle.filled.circle")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                 Text("Summary · generated on-device")
                     .kerning(0.5)
             }
-            .font(.system(size: 11.5, weight: .bold))
+            .scaledFont(11.5, weight: .bold)
             .foregroundStyle(Theme.stateLearning)
             .textCase(.uppercase)
 
             Text(summary)
-                .font(.system(size: 13.5))
+                .scaledFont(13.5)
                 .foregroundStyle(Theme.textStrong)
                 .lineSpacing(5)
         }
@@ -222,11 +222,11 @@ struct ArticleView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Key concepts — know these before you read")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 Text("tap for detail")
-                    .font(.system(size: 10.5))
+                    .scaledFont(10.5)
                     .foregroundStyle(Theme.textTertiary)
             }
             .padding(.bottom, 4)
@@ -241,12 +241,12 @@ struct ArticleView: View {
                             .padding(.top, 4.5)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(concept.name)
-                                .font(.system(size: 13.5, weight: .bold))
+                                .scaledFont(13.5, weight: .bold)
                                 .foregroundStyle(Theme.textPrimary)
                             Text(concept.conceptDefinition.isEmpty
                                  ? "New to your map — reading this adds it."
                                  : concept.conceptDefinition)
-                                .font(.system(size: 12.5))
+                                .scaledFont(12.5)
                                 .foregroundStyle(Theme.textSecondary)
                                 .lineSpacing(3)
                                 .multilineTextAlignment(.leading)
@@ -270,16 +270,16 @@ struct ArticleView: View {
     private var snippetFooter: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("\(article.sourceName) only shares a preview in its feed — the full article lives on their site.")
-                .font(.system(size: 12.5))
+                .scaledFont(12.5)
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(3)
             if let link = article.link, let url = URL(string: link) {
                 Link(destination: url) {
                     HStack(spacing: 7) {
                         Image(systemName: "safari")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                         Text("Read the full story")
-                            .font(.system(size: 13.5, weight: .bold))
+                            .scaledFont(13.5, weight: .bold)
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)

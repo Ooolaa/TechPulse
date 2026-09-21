@@ -41,11 +41,11 @@ struct KnowledgeMapView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Text("Knowledge")
-                            .font(.system(size: 24, weight: .heavy))
+                            .scaledFont(24, weight: .heavy, relativeTo: .title2)
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
                         Text("\(totalLit.lit) of \(totalLit.total) lit")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .scaledFont(11.5, weight: .semibold)
                             .foregroundStyle(Theme.textSecondary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 6)
@@ -55,7 +55,7 @@ struct KnowledgeMapView: View {
                     // Named from the active Pack: the reader can switch fields,
                     // and the map must say which one it is drawing.
                     Text("The map of \(ActivePack.inUse.field). Light it up.")
-                        .font(.system(size: 12.5))
+                        .scaledFont(12.5)
                         .foregroundStyle(Theme.textTertiary)
                         .padding(.top, 4)
 
@@ -119,10 +119,10 @@ struct KnowledgeMapView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(concept.name)
-                                .font(.system(size: 14.5, weight: .bold))
+                                .scaledFont(14.5, weight: .bold)
                                 .foregroundStyle(Theme.textPrimary)
                             Text(concept.category)
-                                .font(.system(size: 11.5))
+                                .scaledFont(11.5)
                                 .foregroundStyle(Theme.textTertiary)
                         }
                         Spacer()
@@ -136,7 +136,7 @@ struct KnowledgeMapView: View {
             }
             if searchResults.isEmpty {
                 Text("No concepts match “\(searchText)”")
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.top, 30)
             }
@@ -149,20 +149,20 @@ struct KnowledgeMapView: View {
         HStack {
             HStack(spacing: 11) {
                 Image(systemName: "circle.hexagongrid.fill")
-                    .font(.system(size: 18))
+                    .scaledFont(18, relativeTo: .title3)
                     .foregroundStyle(Theme.stateLearning)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Full map — one net")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .scaledFont(13.5, weight: .bold)
                         .foregroundStyle(Theme.textPrimary)
                     Text("All \(concepts.count) concepts connected, no sections")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .foregroundStyle(Theme.stateLearning)
         }
         .padding(.horizontal, 16)
@@ -176,20 +176,20 @@ struct KnowledgeMapView: View {
         HStack {
             HStack(spacing: 11) {
                 Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 18))
+                    .scaledFont(18, relativeTo: .title3)
                     .foregroundStyle(Theme.stateLearning)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(stats.name) — your specialty lane")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .scaledFont(13.5, weight: .bold)
                         .foregroundStyle(Theme.textPrimary)
                     Text("\(stats.lit) of \(stats.total) lit")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .foregroundStyle(Theme.stateLearning)
         }
         .padding(.horizontal, 16)
@@ -221,7 +221,7 @@ struct ClusterCard: View {
                 Spacer()
                 if isGap {
                     Text("GAP")
-                        .font(.system(size: 9.5, weight: .bold))
+                        .scaledFont(9.5, weight: .bold)
                         .kerning(0.3)
                         .foregroundStyle(Theme.stateLearning)
                         .padding(.horizontal, 8)
@@ -231,12 +231,12 @@ struct ClusterCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(stats.name)
-                    .font(.system(size: 14.5, weight: .bold))
+                    .scaledFont(14.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text("\(stats.lit) of \(stats.total) lit")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.textTertiary)
             }
             GeometryReader { geo in

@@ -76,7 +76,7 @@ private struct ConceptDetail: View {
                     Spacer()
                     Button { dismiss() } label: {
                         Text("✕")
-                            .font(.system(size: 14, weight: .bold))
+                            .scaledFont(14, weight: .bold)
                             .foregroundStyle(Theme.textSecondary)
                             .frame(width: 32, height: 32)
                             .background(Theme.newTint, in: Circle())
@@ -90,10 +90,10 @@ private struct ConceptDetail: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(concept.name)
-                        .font(.system(size: 23, weight: .heavy))
+                        .scaledFont(23, weight: .heavy, relativeTo: .title2)
                         .foregroundStyle(Theme.textPrimary)
                     Text("\(concept.category) cluster · first seen \(concept.firstSeen.formatted(.dateTime.month(.abbreviated).day()))")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.textTertiary)
                 }
                 Spacer()
@@ -103,7 +103,7 @@ private struct ConceptDetail: View {
 
             if !concept.conceptDefinition.isEmpty {
                 Text(concept.conceptDefinition)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.textStrong)
                     .lineSpacing(5)
                     .padding(.horizontal, 15)
@@ -115,7 +115,7 @@ private struct ConceptDetail: View {
 
             if !neighbours.isEmpty {
                 Text("Related concepts — tap to jump")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(Theme.textTertiary)
                     .textCase(.uppercase)
                     .kerning(0.6)
@@ -125,7 +125,7 @@ private struct ConceptDetail: View {
             }
 
             Text("Appears in \(concept.articles.count) article\(concept.articles.count == 1 ? "" : "s")")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .foregroundStyle(Theme.textTertiary)
                 .textCase(.uppercase)
                 .kerning(0.6)
@@ -175,7 +175,7 @@ private struct ConceptDetail: View {
     private func chipRow(_ claim: String, _ concepts: [Concept]) -> some View {
         if !concepts.isEmpty {
             Text(claim)
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.textTertiary)
                 .padding(.top, 9)
             FlowLayout(spacing: 7) {
@@ -200,7 +200,7 @@ private struct ConceptDetail: View {
                 .stroke(stateColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text("\(Int(concept.masteryLevel * 100))%")
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, weight: .bold)
                 .foregroundStyle(stateColor)
         }
         .frame(width: 56, height: 56)
@@ -210,16 +210,16 @@ private struct ConceptDetail: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(article.title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .scaledFont(13.5, weight: .semibold)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                 Text("\(article.sourceName) · \(article.publishedAt.formatted(.relative(presentation: .named)))")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.textTertiary)
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.textTertiary)
         }
         .padding(.horizontal, 14)
@@ -247,11 +247,11 @@ private struct ConceptDetail: View {
                          : "No new matches right now")
                 } else {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .scaledFont(11.5, weight: .semibold)
                     Text("Find fresh articles on arXiv")
                 }
             }
-            .font(.system(size: 12.5, weight: .semibold))
+            .scaledFont(12.5, weight: .semibold)
             .foregroundStyle(Theme.stateLearning)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(Theme.learningTint, in: RoundedRectangle(cornerRadius: 12))
@@ -280,12 +280,12 @@ private struct ConceptDetail: View {
                         Text("Growing the map…")
                     } else {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                         Text(deepenedNames.isEmpty ? "Go deeper — grow related dots"
                                                    : "Added \(deepenedNames.count) dots ✓")
                     }
                 }
-                .font(.system(size: 14, weight: .bold))
+                .scaledFont(14, weight: .bold)
                 .foregroundStyle(IntelligenceService.canDeepen ? Theme.stateLearning : Theme.textTertiary)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(Theme.learningTint.opacity(IntelligenceService.canDeepen ? 1 : 0.4),
@@ -298,11 +298,11 @@ private struct ConceptDetail: View {
 
             if !IntelligenceService.canDeepen {
                 Text("Needs Apple Intelligence — or add your Claude API key in Settings → AI engine.")
-                    .font(.system(size: 10.5))
+                    .scaledFont(10.5)
                     .foregroundStyle(Theme.textTertiary)
             } else if !deepenedNames.isEmpty {
                 Text(deepenedNames.joined(separator: " · "))
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.stateLearning)
                     .lineLimit(2)
             }
@@ -315,7 +315,7 @@ private struct ConceptDetail: View {
                 KnowledgeEngine.markKnown(concept, context: modelContext)
             } label: {
                 Text(concept.isMarkedKnown ? "Known ✓" : "✓ I know this")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
@@ -328,7 +328,7 @@ private struct ConceptDetail: View {
 
             Button { quizzing = true } label: {
                 Text("Quiz me")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(concept.conceptDefinition.isEmpty ? Theme.textTertiary : Theme.textLabel)
                     .padding(.vertical, 15)
                     .padding(.horizontal, 18)
