@@ -26,14 +26,23 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
    'CPU Profiler'` for 10s on the device, confirm `step()` has left the top
    symbols, paste numbers into DEVLOG. *Done when: before/after % in DEVLOG.*
 
-2. **Accessibility pass** (template §7 calls these non-negotiable, and the
-   graph is currently a silent Canvas):
-   - VoiceOver: per-dot labels on graph nodes (name + mastery state), or at
-     minimum an accessible summary + the glossary strip as the fallback path.
-   - Reduced Motion: freeze the force simulation and the ripple pulse.
-   - Dynamic Type audit: the many fixed `.system(size:)` fonts should scale
-     (at least for body/article text; `relativeTo:` where layout allows).
-   *Done when: VoiceOver can walk a cluster, and Reduce Motion stills the map.*
+2. ~~**Accessibility pass.**~~ **Shipped** (#65, #66, #67 — see DEVLOG
+   2026-09-21). VoiceOver walks the map by cluster, hearing each dot's name and
+   mastery state, with the frontier ring and the recency ripple spoken rather
+   than only drawn; activating a dot opens the glossary strip, so the fallback
+   path this item named became the walkable path itself. Reduce Motion drops the
+   `TimelineView` rather than freezing it, so the redraw and the O(n²) loop stop
+   rather than their output being hidden. 186 fixed sizes scale, including the
+   one this item did not know about — article prose is `UITextView`-drawn and
+   was pinned at 15pt, invisible to the `.system(size:)` count.
+
+   *Still open, found by doing it:* three text tokens fail WCAG AA **in light**
+   (#77), which inverts this repo's standing assumption that dark is where drift
+   hides; the full map clips its own labels at the card edge (#78); and content
+   runs under the tab bar with no inset (#79) — including, pointedly, the Text
+   size row. Those are the accessibility work this pass revealed rather than
+   completed, and #77 needs a decision about the mode-constant mastery colours
+   before anyone touches them.
 
 3. **Dark-mode design reference.** `design/` mockups are light-only; the
    adaptive token layer now defines a de-facto dark design. Capture the

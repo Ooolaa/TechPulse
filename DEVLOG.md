@@ -10,6 +10,106 @@
 
 ---
 
+## 2026-09-21 — The map speaks, and the type is the reader's (#65, #66, #67)
+
+ROADMAP Horizon 1 item 2, all three parts. The template calls accessibility
+non-negotiable and the graph had been a silent Canvas since it was built.
+
+**Built**
+
+- **VoiceOver on the knowledge map (#65).** A `Canvas` is one opaque element to
+  VoiceOver, so the thing this app is *for* said nothing. `GraphAccessibility`
+  gives it a walkable tree through `accessibilityChildren`, as Buttons wired to
+  the same `onSelect` a tap uses — so activating a dot opens the glossary
+  strip, which is the two-step everyone else gets rather than a read-only list
+  of names. Everything the map says by drawing is said out loud: colour is
+  mastery, the dashed ring is the frontier, the ripple is recency.
+- **It deliberately breaks two rules the drawing code follows.** It does not
+  collision-cull — culling answers crowding on a screen and answers nothing to
+  a reader who has no screen, so a culled dot would simply cease to exist. And
+  it does not order by position: the layout is a physics result seeded with
+  `.random(in: -60...60)`, so a spatial walk would change order between
+  launches. It walks by cluster, which is what #65's acceptance asks for.
+- **Reduce Motion stills the map (#66)** by removing the `TimelineView` rather
+  than feeding it a frozen date — so the setting stops the 30fps redraw and the
+  O(n²) loop behind it instead of hiding their output. `settle(in:)` runs the
+  layout out first, because the honest still frame is the simulation's last one
+  and frame 1 is the random scatter. The recency ripple keeps its ring at a
+  fixed phase: the setting takes the motion, not the fact.
+- **Dynamic Type (#67).** 186 fixed sizes scale, through a `.scaledFont`
+  modifier that puts the design's own point numbers on the `UIFontMetrics`
+  curve — so every screen keeps the proportions `design/` was drawn with and
+  only the reader's setting moves them. Display type rides `.title2`/`.title3`
+  so a headline does not outrun the paragraph under it.
+- **The size that mattered most was not among the 188 the issue counted.**
+  Article prose is drawn by `UITextView` in `SelectableText`, which a
+  `.system(size:` grep never reaches, and it was pinned at 15pt with
+  `adjustsFontForContentSizeCategory` unset: the reading surface of a reading
+  app, fixed. The in-app **Text size** picker now means what Books' and Safari
+  Reader's do — the base that the system setting scales, instead of a private
+  re-implementation that overrode it.
+- **Nine chrome glyphs stay fixed, and say so.** A checkmark in a 22pt circle
+  grows 3.1× at AX5 while the circle does not, and spills out of its own
+  background. `badgeGlyph` is that decision stated once instead of nine silent
+  exceptions — which is what #67 means by a remaining fixed size having a
+  reason that holds. The three sites that are *not* chrome went the other way:
+  the quiz score, the mastery percentage and the daily-goal count are read, so
+  their rings grow with `@ScaledMetric`.
+
+**Verified**
+
+- Unit suite **518 tests, 0 failures** (498 before; 20 added). Embedding cluster
+  absent throughout — the environment was warm on the first run and stayed so.
+- The journeys are what caught the one real regression, and the unit suite
+  structurally could not have: `.accessibilityIdentifier` applied *before*
+  `.accessibilityElement(children: .contain)` does not land on the container
+  that modifier creates, so `knowledgeGraph` stopped resolving and
+  `testCoreJourney` died at the pinch in both appearances, costing 7 of 45
+  screenshot steps. 510 green tests said nothing, because none of them launch
+  the app. Fixed by ordering the identifier last; core journey re-run and
+  passing, the query resolving at t=81.76s.
+- Before/after screenshot pairs, light and dark. No new clipping, no new
+  overlap. The largest diffs are content, not layout — a different concept in
+  the sheet, a different live headline, the force layout's per-launch scatter.
+
+**Learned**
+
+- **`Font.system(size:)` does not scale, and `relativeTo:` is not available for
+  the system face** — it lives on `Font.custom(_:size:relativeTo:)`, which wants
+  a family name. Hence the `UIFontMetrics` layer rather than a one-line fix.
+- **`scaledValue(for:)` and `scaledFont(for:).pointSize` are not
+  interchangeable, and choosing wrong is invisible at the default setting.** A
+  new test caught the two paths disagreeing by ⅓pt, and the first fix — routing
+  both through `scaledFont` — was wrong: a `UIFont`'s size is a whole number, so
+  it turns the design's 11.5 into 12.0 and lets two adjacent Dynamic Type steps
+  land on the same size. The monotonicity test caught that within one run. The
+  gap is structural, not drift, because prose must hand UIKit a `UIFont`; the
+  test now pins that the two stay within a point, which still fails the moment
+  either stops reading the reader's setting.
+- **Removing an animation removes an invalidation.** With the `TimelineView`
+  gone, nothing re-ran the Canvas after `configure` rebuilt the simulation —
+  and all three `configure` calls happen in handlers that fire *after* the body
+  that produced the current Canvas. The 30fps redraw had been papering over that
+  ordering for free, within 33ms, and the `edgeSignature` comment describes
+  exactly the scenario it silently fixed. A generation token replaces it.
+- **An accessibility setting must not cost the reader performance.** `settle`
+  first ran inside the `Canvas` renderer: the full 240-frame cap of an O(n²)
+  pass, ~2.4M square roots at the full map's 141 dots, on the main thread during
+  a draw. Turning Reduce Motion on bought a hitch instead of a still map.
+- **Light is the failing mode for contrast here, not dark.** Measured off the
+  journey screenshots: `textTertiary` 2.96:1 and `danger` 3.96:1 both fail WCAG
+  AA in light while passing in dark, which inverts this repo's own standing
+  advice that dark is where drift hides. And `Theme`'s claim that mode-constant
+  mastery colours keep a colour-blind-safe ordering "in both modes" is true
+  relative to each other and false against the chassis — `stateNew` swings
+  2.26:1 to 7.55:1 and inverts the map's hierarchy. Filed as #77 rather than
+  fixed here: that is colour, and it touches a decision made on purpose.
+- **A doc named a test that never existed.** `test-baseline.md` promised a
+  `testVoiceOverCanWalkTheMap` that appears nowhere in `Tests/`, and it read as
+  accessibility coverage for two months. Corrected in the same pass.
+
+---
+
 ## 2026-08-23 — A reader can generate the field they want a map of (#27)
 
 **Built**
