@@ -271,7 +271,15 @@ struct QuizResultView: View {
             Button(action: onDone) {
                 Text("Done")
                     .scaledFont(15, weight: .bold)
-                    .foregroundStyle(.white)
+                    // `Theme.card`, not `.white`. The pill behind it is
+                    // `Theme.textPrimary`, which is adaptive and inverts to
+                    // near-white in dark — so a literal white label sat at
+                    // about 1.1:1 on its own background and the only way off
+                    // this screen was an invisible button. `card` is that
+                    // token's counterpart and inverts with it, so the pair
+                    // stays legible in both modes by construction rather than
+                    // by one of them happening to be dark today (#84).
+                    .foregroundStyle(Theme.card)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Theme.textPrimary, in: RoundedRectangle(cornerRadius: 16))
             }

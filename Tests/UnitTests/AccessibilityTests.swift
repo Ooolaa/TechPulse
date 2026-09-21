@@ -247,6 +247,152 @@ struct AccessibilityTests {
         #expect(closest > 20, "dots settled \(closest)pt apart")
     }
 
+    // MARK: - Contrast (#84)
+
+    /// WCAG 2.1 relative luminance, then the ratio. Written out rather than
+    /// eyeballed because the bug this guards shipped for months looking fine —
+    /// in the mode whoever wrote it happened to be using.
+    private func contrast(_ foreground: Color, on background: Color,
+                          style: UIUserInterfaceStyle) -> Double {
+        let traits = UITraitCollection(userInterfaceStyle: style)
+
+        func luminance(_ color: Color) -> Double {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(color).resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+            func channel(_ value: CGFloat) -> Double {
+                let v = Double(value)
+                return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        }
+
+        let (first, second) = (luminance(foreground), luminance(background))
+        let (lighter, darker) = (max(first, second), min(first, second))
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    @Test("the quiz's Done button is legible in both appearances")
+    func doneButtonIsLegibleInBothModes() {
+        // It was `.white` over `Theme.textPrimary`. That token is adaptive and
+        // inverts to near-white in dark, so the label sat at about 1.1:1 on its
+        // own pill — an invisible button, on the one screen where it is the
+        // only way out. It survived since Milestone 6 because the journey
+        // screenshot of that screen had never once been taken in dark (#83).
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let ratio = contrast(Theme.card, on: Theme.textPrimary, style: style)
+            #expect(ratio >= 4.5,
+                    "Done label is \(String(format: "%.2f", ratio)):1 in \(style == .dark ? "dark" : "light")")
+        }
+    }
+
+    @Test("a literal white label would have failed this")
+    func literalWhiteOnAdaptiveFails() {
+        // Guards the guard: if the helper above were wrong, the test before it
+        // would pass for the wrong reason. This pins that it can actually fail,
+        // and records what the shipped bug measured.
+        let broken = contrast(.white, on: Theme.textPrimary, style: .dark)
+        #expect(broken < 1.5, "the original defect measured \(broken):1")
+    }
+
+    // MARK: - Label placement (#78)
+
+    /// A 390×600 card at 1×, no pan: the visible region is the card itself.
+    private var unzoomed: CGRect {
+        GraphLabelLayout.visibleRegion(size: size, scale: 1, offset: .zero, margin: 4)
+    }
+
+    @Test("a label near the edge is slid inside rather than cut by it")
+    func labelNearTheEdgeIsBroughtBack() {
+        // The bug: a dot close to the right edge drew its name straight off the
+        // card and the name was cut mid-glyph, so "Benchmark" read as
+        // "Benchmarl". A clipped label is worse than an absent one, because it
+        // is still read — as a different word.
+        let visible = unzoomed
+        let nearEdge = CGPoint(x: visible.maxX - 6, y: visible.midY)
+        let placed = GraphLabelLayout.place(under: nearEdge, radius: 7,
+                                            labelSize: CGSize(width: 74, height: 14),
+                                            in: visible, gap: 3)
+
+        let rect = try! #require(placed)
+        #expect(visible.contains(rect), "label still runs outside the card: \(rect)")
+        #expect(rect.maxX <= visible.maxX)
+    }
+
+    @Test("no label is placed outside the card, wherever its dot is")
+    func noLabelEverLeavesTheCard() {
+        // Swept rather than spot-checked: the old pass was correct for most
+        // dots and wrong only near an edge, which is exactly the shape of bug
+        // a single example misses.
+        let visible = unzoomed
+        for x in stride(from: visible.minX, through: visible.maxX, by: 13) {
+            for y in stride(from: visible.minY, through: visible.maxY, by: 13) {
+                let placed = GraphLabelLayout.place(under: CGPoint(x: x, y: y), radius: 9,
+                                                    labelSize: CGSize(width: 80, height: 14),
+                                                    in: visible, gap: 3)
+                if let rect = placed {
+                    #expect(visible.contains(rect),
+                            "label for a dot at (\(x), \(y)) escaped the card: \(rect)")
+                }
+            }
+        }
+    }
+
+    @Test("a dot off screen is not captioned")
+    func offscreenDotsGetNoLabel() {
+        // Clamping a label back into view would caption a dot the reader
+        // cannot see, which is worse than saying nothing.
+        let visible = unzoomed
+        let offscreen = CGPoint(x: visible.maxX + 200, y: visible.midY)
+        #expect(GraphLabelLayout.place(under: offscreen, radius: 7,
+                                       labelSize: CGSize(width: 60, height: 14),
+                                       in: visible, gap: 3) == nil)
+    }
+
+    @Test("a name too wide for the card is dropped, not squeezed")
+    func labelWiderThanTheCardIsDropped() {
+        let visible = unzoomed
+        #expect(GraphLabelLayout.place(under: CGPoint(x: visible.midX, y: visible.midY),
+                                       radius: 7,
+                                       labelSize: CGSize(width: visible.width + 40, height: 14),
+                                       in: visible, gap: 3) == nil)
+    }
+
+    @Test("a label sits under its own dot when there is room")
+    func labelStaysWithItsDotAwayFromTheEdge() {
+        // The clamp must not move labels that never needed moving — otherwise
+        // it would decouple names from dots across the whole middle of the map.
+        let visible = unzoomed
+        let middle = CGPoint(x: visible.midX, y: visible.midY)
+        let rect = try! #require(GraphLabelLayout.place(under: middle, radius: 9,
+                                                        labelSize: CGSize(width: 60, height: 14),
+                                                        in: visible, gap: 3))
+        #expect(rect.midX == middle.x, "a label with room to spare was moved sideways")
+        #expect(rect.minY > middle.y, "the label is not below its dot")
+    }
+
+    @Test("the visible region follows pan and zoom")
+    func visibleRegionTracksTheTransform() {
+        // The region is screen space in simulation coordinates. If it did not
+        // track the transform, the edge cull would clamp against the wrong
+        // rectangle — and would be worst exactly where the reader has zoomed in
+        // to read something.
+        let plain = GraphLabelLayout.visibleRegion(size: size, scale: 1,
+                                                   offset: .zero, margin: 0)
+        #expect(plain == CGRect(origin: .zero, size: size))
+
+        // Zooming in shows less of the simulation, not more.
+        let zoomed = GraphLabelLayout.visibleRegion(size: size, scale: 3,
+                                                    offset: .zero, margin: 0)
+        #expect(zoomed.width < plain.width)
+        #expect(abs(zoomed.midX - plain.midX) < 0.001, "zoom moved the centre")
+
+        // Panning right shows what was off to the left.
+        let panned = GraphLabelLayout.visibleRegion(size: size, scale: 1,
+                                                    offset: CGSize(width: 100, height: 0),
+                                                    margin: 0)
+        #expect(panned.minX == plain.minX - 100)
+    }
+
     // MARK: - VoiceOver
 
     @Test("a dot says its name and its mastery state")

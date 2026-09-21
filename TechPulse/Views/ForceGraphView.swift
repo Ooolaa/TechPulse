@@ -78,6 +78,30 @@ final class GraphSimulation {
     private var priorityCache: [Int] = []
     private var priorityCacheFrontier: Set<String> = []
 
+    /// Measured label sizes, keyed by Concept name, at `labelReferenceSize`.
+    ///
+    /// `GraphicsContext.resolve` is the only honest way to size proportional
+    /// text, and running it for every candidate on every one of 30 frames a
+    /// second is not affordable at the full map's 141 dots. Glyph advances
+    /// scale linearly with point size, so a single measurement answers every
+    /// zoom level: the caller divides by the same `s` it divides the font by.
+    ///
+    /// Not cleared on `configure`. The mapping is name → size and nothing about
+    /// a re-layout changes it, so surviving a Pack switch is the point; it is
+    /// bounded by the number of distinct Concept names the session has drawn.
+    private var labelMetrics: [String: CGSize] = [:]
+
+    /// The point size label widths are measured at. The label pass draws at
+    /// `labelReferenceSize / s` and divides the measurement by the same `s`.
+    static let labelReferenceSize: CGFloat = 11
+
+    func labelSize(for name: String, measuring: (String) -> CGSize) -> CGSize {
+        if let known = labelMetrics[name] { return known }
+        let measured = measuring(name)
+        labelMetrics[name] = measured
+        return measured
+    }
+
     func configure(concepts: [Concept], links: [ConceptLink],
                    semanticLinks: [SemanticLink] = [],
                    dependencies: [ConceptDependency] = [],
@@ -280,6 +304,47 @@ final class GraphSimulation {
 /// The knowledge net (mockup 1c): concepts as dots, co-occurrence as edges.
 /// Node size = mastery, color = state; pinch to zoom, drag to pan, tap a dot
 /// for the concept sheet.
+/// Where a dot's name goes, and whether it goes anywhere at all (#78).
+///
+/// Pulled out of the draw pass so the geometry can be tested: the failure it
+/// exists to prevent — a label running off the card and being cut mid-glyph, so
+/// that *Benchmark* reads as *Benchmarl* — is invisible to every test that does
+/// not render, and was invisible to the eight journeys too, because whether a
+/// given name is clipped depends on where the force layout happened to throw it.
+enum GraphLabelLayout {
+    /// Screen space expressed in the simulation's coordinates.
+    ///
+    /// The Canvas is translated and scaled before anything is drawn, so a node
+    /// position cannot be compared against `size` directly. `margin` is in
+    /// screen points; the caller divides it by the same `s` the labels use.
+    static func visibleRegion(size: CGSize, scale: CGFloat,
+                              offset: CGSize, margin: CGFloat) -> CGRect {
+        let originX = offset.width + (size.width / 2) * (1 - scale)
+        let originY = offset.height + (size.height / 2) * (1 - scale)
+        return CGRect(x: -originX / scale, y: -originY / scale,
+                      width: size.width / scale, height: size.height / scale)
+            .insetBy(dx: margin, dy: margin)
+    }
+
+    /// The rect a label occupies under its dot, or nil if it cannot be placed
+    /// inside `visible` at all — a name wider than the card, or a dot that is
+    /// off screen, in which case there is nothing to caption.
+    static func place(under position: CGPoint, radius: CGFloat,
+                      labelSize: CGSize, in visible: CGRect, gap: CGFloat) -> CGRect? {
+        guard visible.contains(position) else { return nil }
+        guard labelSize.width <= visible.width, labelSize.height <= visible.height else { return nil }
+
+        var rect = CGRect(x: position.x - labelSize.width / 2,
+                          y: position.y + radius + gap,
+                          width: labelSize.width, height: labelSize.height)
+        // Slide back inside rather than run off. A few points of offset keeps
+        // the label plainly under its own dot.
+        rect.origin.x = min(max(rect.minX, visible.minX), visible.maxX - labelSize.width)
+        rect.origin.y = min(rect.minY, visible.maxY - labelSize.height)
+        return visible.contains(rect) ? rect : nil
+    }
+}
+
 /// What the map says to a reader who cannot see it (#65).
 ///
 /// The Canvas draws pixels, and a Canvas is a single opaque element to
@@ -608,24 +673,48 @@ struct ForceGraphView: View {
         // Priority: frontier dots, then biggest mastery. Zooming in
         // spreads positions while labels stay screen-sized, so more
         // and more labels fit; past 1.8× every dot is eligible.
+        // The pass culls for the canvas edge as well as for collisions (#78).
+        // It used to test labels only against each other, so a dot near the
+        // card's edge drew its name straight off it and the name was cut
+        // mid-glyph — "Benchmark" rendered as "Benchmarl". A clipped label is
+        // worse than an absent one: it is still read, and read as a different
+        // word.
+        //
+        // The region below is screen space expressed in the simulation's
+        // coordinates, because the context has already been translated and
+        // scaled by the time this runs.
+        let visible = GraphLabelLayout.visibleRegion(size: size, scale: scale,
+                                                     offset: offset, margin: 4 / s)
+
         var occupied: [CGRect] = []
         let byPriority = sim.labelPriority(frontier: frontier)
         for index in byPriority {
             let node = sim.nodes[index]
             guard node.radius > 9 || frontier.contains(node.name) || scale > 1.8 else { continue }
             let radius = node.radius / s
-            let width = CGFloat(node.name.count) * 11 * 0.62 / s
-            let height = 16 / s
-            let labelRect = CGRect(x: node.position.x - width / 2,
-                                   y: node.position.y + radius + 3 / s,
-                                   width: width, height: height)
+            // Measured, not estimated. The old width was
+            // `name.count * 11 * 0.62` — a monospace guess at a proportional
+            // face, which under-measured wide glyph runs, so labels the
+            // estimate called clear overlapped in fact. That is why the dense
+            // right-hand cluster had WebSockets, SwiftUI and Docker stacked.
+            let reference = GraphSimulation.labelReferenceSize
+            let measured = sim.labelSize(for: node.name) { name in
+                ctx.resolve(Text(name).font(.system(size: reference, weight: .semibold)))
+                    .measure(in: CGSize(width: 10_000, height: 10_000))
+            }
+            guard let labelRect = GraphLabelLayout.place(
+                under: node.position, radius: radius,
+                labelSize: CGSize(width: measured.width / s, height: measured.height / s),
+                in: visible, gap: 3 / s
+            ) else { continue }
+
             guard !occupied.contains(where: { $0.intersects(labelRect) }) else { continue }
             occupied.append(labelRect.insetBy(dx: -6 / s, dy: -3 / s))
             ctx.draw(
                 Text(node.name)
-                    .font(.system(size: 11 / s, weight: .semibold))
+                    .font(.system(size: reference / s, weight: .semibold))
                     .foregroundStyle(Theme.textLabel),
-                at: CGPoint(x: node.position.x, y: node.position.y + radius + 11 / s)
+                at: CGPoint(x: labelRect.midX, y: labelRect.midY)
             )
         }
     }
