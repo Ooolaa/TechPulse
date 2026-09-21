@@ -26,6 +26,29 @@ struct SelectableText: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
+    /// The article body's font at a given setting.
+    ///
+    /// Static and separate so the one surface #67 calls the priority is
+    /// testable — a `UIViewRepresentable` is not, and this was the path most
+    /// likely to drift from the rest of the app while looking fine on screen.
+    ///
+    /// `compatibleWith:` is what makes it honour the environment rather than
+    /// the device. Without it `scaledFont(for:)` reads the app-wide category,
+    /// so a `.dynamicTypeSize()` override — a preview, a UI test at AX5, a
+    /// future in-app cap — would move every surrounding `.scaledFont` and leave
+    /// article prose exactly where it was: two code paths giving two answers,
+    /// with the wrong one under the prose. `Theme`'s `ScaledType` documents
+    /// this trap, and a test holds the two to the same number.
+    static func bodyFont(size: CGFloat, at typeSize: DynamicTypeSize) -> UIFont {
+        // `max(1,)` because `size` is a caller-supplied var and a zero would
+        // otherwise reach the leading ratio as a division by zero.
+        UIFontMetrics(forTextStyle: .body).scaledFont(
+            for: .systemFont(ofSize: max(1, size)),
+            compatibleWith: UITraitCollection(
+                preferredContentSizeCategory: typeSize.contentSizeCategory)
+        )
+    }
+
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
         view.isEditable = false
@@ -39,10 +62,12 @@ struct SelectableText: UIViewRepresentable {
         // links. The canonical URL is already a toolbar button.
         view.delegate = context.coordinator
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        // Belt to the braces of reading `dynamicTypeSize` above: this keeps the
-        // text right if the category changes while the view is alive but off
-        // screen, where SwiftUI may not re-run `updateUIView` promptly.
-        view.adjustsFontForContentSizeCategory = true
+        // Deliberately NOT `adjustsFontForContentSizeCategory`. It would have
+        // UIKit re-derive the font from the metrics on a category change while
+        // `updateUIView` independently re-derives it from the environment —
+        // two sources for one number. When UIKit wins, the glyphs grow and the
+        // paragraph style's `lineSpacing`, which only `updateUIView` sets, does
+        // not: the exact mismatch the scaled leading below exists to prevent.
         return view
     }
 
@@ -59,13 +84,12 @@ struct SelectableText: UIViewRepresentable {
         // system setting *instead* would throw away a preference the reader
         // set deliberately; ignoring it — which is what this did — hands a
         // reader on AX5 the same 15pt as everyone else.
-        let metrics = UIFontMetrics(forTextStyle: .body)
-        let scaled = metrics.scaledFont(for: .systemFont(ofSize: fontSize))
+        let scaled = Self.bodyFont(size: fontSize, at: typeSize)
 
         // Leading is part of the design at 15pt and becomes a crush at 40pt, so
         // it grows by the same ratio the glyphs did rather than staying at 6.
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = lineSpacing * (scaled.pointSize / fontSize)
+        paragraph.lineSpacing = lineSpacing * (scaled.pointSize / max(1, fontSize))
 
         view.attributedText = NSAttributedString(string: text, attributes: [
             .font: scaled,

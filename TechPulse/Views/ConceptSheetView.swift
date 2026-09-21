@@ -35,6 +35,10 @@ struct ConceptSheetView: View {
 /// One concept page — the sheet root (custom ✕, hidden nav bar) or a pushed
 /// sibling (system back button).
 private struct ConceptDetail: View {
+    /// Grows with the percentage inside it — "100%" at an accessibility size
+    /// does not fit a fixed 56pt ring.
+    @ScaledMetric private var masteryRingSize: CGFloat = 56
+
     @Bindable var concept: Concept
     var isSheetRoot = false
     @Environment(\.modelContext) private var modelContext
@@ -76,7 +80,7 @@ private struct ConceptDetail: View {
                     Spacer()
                     Button { dismiss() } label: {
                         Text("✕")
-                            .scaledFont(14, weight: .bold)
+                            .badgeGlyph(14, weight: .bold)
                             .foregroundStyle(Theme.textSecondary)
                             .frame(width: 32, height: 32)
                             .background(Theme.newTint, in: Circle())
@@ -203,7 +207,7 @@ private struct ConceptDetail: View {
                 .scaledFont(13, weight: .bold)
                 .foregroundStyle(stateColor)
         }
-        .frame(width: 56, height: 56)
+        .frame(width: masteryRingSize, height: masteryRingSize)
     }
 
     private func articleRow(_ article: Article) -> some View {

@@ -89,7 +89,7 @@ struct FullMapView: View {
                         withAnimation(.easeOut(duration: 0.15)) { selectedConcept = nil }
                     } label: {
                         Image(systemName: "xmark")
-                            .scaledFont(11, weight: .bold)
+                            .badgeGlyph(11, weight: .bold)
                             .foregroundStyle(Theme.textTertiary)
                             .frame(width: 26, height: 26)
                             .background(Theme.newTint, in: Circle())
@@ -184,7 +184,7 @@ struct FullMapView: View {
                 }
                 if kind == .dependency {
                     Image(systemName: "arrowtriangle.right.fill")
-                        .scaledFont(7)
+                        .badgeGlyph(7)
                         .foregroundStyle(Theme.graphArrow)
                 }
             }
@@ -202,7 +202,7 @@ struct FullMapView: View {
                 Spacer()
                 Button { graphReset = UUID() } label: {
                     Image(systemName: "scope")
-                        .scaledFont(16, weight: .semibold)
+                        .badgeGlyph(16, weight: .semibold)
                         .foregroundStyle(Theme.textLabel)
                         .frame(width: 42, height: 42)
                         .background(Theme.card.opacity(0.94), in: Circle())

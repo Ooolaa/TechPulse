@@ -102,10 +102,19 @@ Settings → General → VPN & Device Management. It arrives as a `System Failur
 suite with one failing "test", so read it as a launch failure rather than as the
 suite having an opinion.
 
-`TechPulseUITests` still cannot be provisioned this way, so the journeys and
-`testVoiceOverCanWalkTheMap` remain simulator-only. An accessibility change is
-worth walking by hand on the device regardless — the tree being populated is not
-the same claim as VoiceOver being usable.
+`TechPulseUITests` still cannot be provisioned this way, so the journeys remain
+simulator-only.
+
+This line used to promise a `testVoiceOverCanWalkTheMap` alongside them. No such
+test has ever existed anywhere in `Tests/` — it was a name written down for a
+test that was never written, and it read as coverage for two months. The
+accessibility coverage that does exist is `Tests/UnitTests/AccessibilityTests.swift`,
+which runs in the unit bundle and so is *not* simulator-only.
+
+An accessibility change is worth walking by hand on the device regardless: those
+tests assert that the tree is populated and that the strings are right, which is
+a weaker claim than VoiceOver being usable. Nothing automated here swipes
+through the map with the screen curtain on.
 
 ## The journeys share the same cause
 

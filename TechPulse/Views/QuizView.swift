@@ -48,7 +48,7 @@ struct QuizView: View {
             HStack {
                 Button { dismiss() } label: {
                     Text("✕")
-                        .scaledFont(14, weight: .bold)
+                        .badgeGlyph(14, weight: .bold)
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 38, height: 38)
                         .background(Theme.card, in: Circle())
@@ -156,7 +156,7 @@ struct QuizView: View {
                 Spacer(minLength: 0)
                 if (checked && isCorrect) || (!checked && isSelected) {
                     Image(systemName: "checkmark")
-                        .scaledFont(11, weight: .heavy)
+                        .badgeGlyph(11, weight: .heavy)
                         .foregroundStyle(.white)
                         .frame(width: 22, height: 22)
                         .background(checked ? Theme.stateKnown : Theme.stateLearning, in: Circle())
@@ -196,6 +196,12 @@ struct QuizView: View {
 // MARK: Result screen (3c)
 
 struct QuizResultView: View {
+    /// The ring grows with its own number. The score is the point of this
+    /// screen, so it scales — and a scaling number inside a fixed 110pt circle
+    /// would simply clip at the accessibility sizes, which is how a Dynamic
+    /// Type pass ends up hurting the readers it was for.
+    @ScaledMetric(relativeTo: .title2) private var ringSize: CGFloat = 110
+
     let results: [(concept: Concept, passed: Bool, before: Concept.MasteryState)]
     var onDone: () -> Void
 
@@ -234,7 +240,7 @@ struct QuizResultView: View {
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
-            .frame(width: 110, height: 110)
+            .frame(width: ringSize, height: ringSize)
             .padding(.top, 34)
 
             Text(score * 2 >= results.count ? "Strong week" : "Keep reading")

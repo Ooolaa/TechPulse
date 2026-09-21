@@ -2,6 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct FeedView: View {
+    /// Grows with the "3/5" inside it, for the same reason the quiz's score
+    /// ring does.
+    @ScaledMetric private var goalRingSize: CGFloat = 40
+
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Article.publishedAt, order: .reverse) private var articles: [Article]
     @Query private var sources: [FeedSource]
@@ -364,7 +368,7 @@ struct FeedView: View {
                         .foregroundStyle(Theme.stateLearning)
                 }
             }
-            .frame(width: 40, height: 40)
+            .frame(width: goalRingSize, height: goalRingSize)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(met ? "Daily goal met 🎉" : "Today's goal: read \(dailyGoal) article\(dailyGoal == 1 ? "" : "s")")

@@ -124,7 +124,7 @@ struct ProgressTabView: View {
                     if stage.isComplete {
                         Circle().fill(Theme.stateKnown)
                         Image(systemName: "checkmark")
-                            .scaledFont(11, weight: .heavy)
+                            .badgeGlyph(11, weight: .heavy)
                             .foregroundStyle(.white)
                     } else {
                         Circle().fill(isCurrent ? Theme.card : Theme.newTint)
@@ -132,7 +132,7 @@ struct ProgressTabView: View {
                                 isCurrent ? Theme.stateLearning : Theme.cardBorder,
                                 lineWidth: isCurrent ? 2.5 : 1.5))
                         Text("\(number)")
-                            .scaledFont(11, weight: .heavy)
+                            .badgeGlyph(11, weight: .heavy)
                             .foregroundStyle(isCurrent ? Theme.stateLearning : Theme.textTertiary)
                     }
                 }

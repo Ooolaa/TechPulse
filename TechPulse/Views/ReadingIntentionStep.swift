@@ -103,7 +103,7 @@ struct ReadingIntentionStep: View {
                 RoundedRectangle(cornerRadius: 9)
                     .fill(Theme.stateLearning)
                     .frame(width: 38, height: 38)
-                    .overlay(Text("TP").scaledFont(13, weight: .heavy)
+                    .overlay(Text("TP").badgeGlyph(13, weight: .heavy)
                         .foregroundStyle(.white))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(words.title)

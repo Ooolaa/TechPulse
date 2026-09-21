@@ -152,12 +152,8 @@ private struct ScaledSystemFont: ViewModifier {
     let style: UIFont.TextStyle
 
     func body(content: Content) -> some View {
-        let metrics = UIFontMetrics(forTextStyle: style)
-        let scaled = metrics.scaledValue(
-            for: size,
-            compatibleWith: UITraitCollection(preferredContentSizeCategory: typeSize.contentSizeCategory)
-        )
-        return content.font(.system(size: scaled, weight: weight))
+        content.font(.system(size: ScaledType.size(size, relativeTo: style, at: typeSize),
+                             weight: weight))
     }
 }
 
@@ -173,6 +169,27 @@ extension View {
                     relativeTo style: UIFont.TextStyle = .body) -> some View {
         modifier(ScaledSystemFont(size: size, weight: weight, style: style))
     }
+
+    /// A glyph inside a frame that does not grow.
+    ///
+    /// Checkmarks, ✕ buttons, the recenter target, a stage number in a 26pt
+    /// bullet, the legend's arrowhead: chrome drawn inside hard-coded circles
+    /// whose size *is* the hit target. Scaling the glyph without the circle
+    /// makes it spill out of its own background; scaling the circle would
+    /// relayout toolbars and legends positioned against fixed geometry. None of
+    /// them carries anything a reader has to read — the meaning is in the shape
+    /// and in the label beside it — so they stay put.
+    ///
+    /// This is the "any remaining fixed size has a reason that holds" half of
+    /// #67, and it is a named modifier rather than a bare `.font(.system(…))`
+    /// so the reason is stated once and the exceptions stay greppable.
+    ///
+    /// Not for prose, and not for numbers that answer something: a score, a
+    /// percentage, a progress count are all read, so they scale and their
+    /// container scales with them.
+    func badgeGlyph(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
+        font(.system(size: size, weight: weight))
+    }
 }
 
 /// The point size a design number becomes at a given setting.
@@ -180,6 +197,21 @@ extension View {
 /// The modifier above is a `View`, so it cannot be asserted on directly; this
 /// is the same arithmetic, exposed so the scaling itself can be tested.
 enum ScaledType {
+    /// `scaledValue(for:)`, deliberately, and not `scaledFont(for:).pointSize`.
+    ///
+    /// The two are not interchangeable and the difference is not rounding
+    /// noise. `scaledFont` has to return a `UIFont`, so it quantizes to whole
+    /// points: at the default setting it turns the design's 11.5 into 12.0, and
+    /// at the larger settings two adjacent Dynamic Type steps can land on the
+    /// same point size. Routing SwiftUI through it to make the two paths
+    /// identical — which was tried — costs the reader a step that does nothing
+    /// when they turn type up, to buy an agreement that only ever mattered to a
+    /// test.
+    ///
+    /// So the app scales in fractions and article prose, which must hand UIKit
+    /// a `UIFont`, lands on the nearest whole point. They agree to within a
+    /// point, by construction rather than by luck, and that is what the test
+    /// asserts.
     static func size(_ size: CGFloat,
                      relativeTo style: UIFont.TextStyle = .body,
                      at typeSize: DynamicTypeSize) -> CGFloat {

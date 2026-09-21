@@ -118,7 +118,7 @@ struct ClusterDetailView: View {
                 Spacer()
                 Button { graphReset = UUID() } label: {
                     Image(systemName: "scope")
-                        .scaledFont(15, weight: .semibold)
+                        .badgeGlyph(15, weight: .semibold)
                         .foregroundStyle(Theme.textLabel)
                         .frame(width: 40, height: 40)
                         .background(Theme.card.opacity(0.94), in: Circle())

@@ -176,9 +176,12 @@ final class GraphSimulation {
     /// the animation it replaces. So the frame that gets drawn has to be the
     /// last one, not the first.
     ///
-    /// The bound matches `step`'s own hard cap, so this settles exactly as far
-    /// as an animated map would have and no further; the early exit is just to
-    /// avoid spinning once `step` has gone idle and become a no-op.
+    /// The bound sits just past `step`'s own hard cap of 240 frames, so this
+    /// settles exactly as far as an animated map would have and no further.
+    /// The early exit is not an optimisation to rely on: `step` damps
+    /// asymptotically and only stops moving once it has counted 30 quiet frames
+    /// and made itself a no-op, so in practice this runs the full cap. That
+    /// cost is why the caller runs it outside the render pass.
     func settle(in size: CGSize) {
         for _ in 0..<260 {
             let before = nodes.map(\.position)
@@ -290,10 +293,20 @@ final class GraphSimulation {
 /// hand a VoiceOver reader a list of words and keep the map's actual content
 /// for people who can see it.
 enum GraphAccessibility {
+    /// One dot, split the way VoiceOver expects to meet it.
+    ///
+    /// `name` is the label and `state` is the value, rather than one joined
+    /// string, because that is what lets a reader skim: the rotor and typing
+    /// search match on the label, so searching "RAG" finds the dot instead of
+    /// having to match inside "RAG, learning, ready to learn".
     struct Element: Identifiable {
         let name: String
-        let label: String
+        let state: String
         var id: String { name }
+
+        /// Both halves, for callers that want one string — the tests, and any
+        /// surface without a separate value slot.
+        var label: String { "\(name), \(state)" }
     }
 
     private static func stateWord(_ state: Concept.MasteryState) -> String {
@@ -304,14 +317,20 @@ enum GraphAccessibility {
         }
     }
 
-    static func label(name: String, state: Concept.MasteryState,
+    /// Everything the dot's appearance says, minus its name: the value half.
+    static func value(state: Concept.MasteryState,
                       isFrontier: Bool, isRecent: Bool) -> String {
-        var parts = [name, stateWord(state)]
+        var parts = [stateWord(state)]
         if isFrontier { parts.append("ready to learn") }
         // The ripple is the one cue that a reader with Reduce Motion on also
-        // loses, so this line carries it for two audiences, not one.
+        // loses, so this carries it for two audiences, not one.
         if isRecent { parts.append("new today") }
         return parts.joined(separator: ", ")
+    }
+
+    static func label(name: String, state: Concept.MasteryState,
+                      isFrontier: Bool, isRecent: Bool) -> String {
+        "\(name), \(value(state: state, isFrontier: isFrontier, isRecent: isRecent))"
     }
 
     /// The overview a sighted reader gets from the colours at a glance, said
@@ -346,7 +365,7 @@ enum GraphAccessibility {
         return order.flatMap { cluster in
             (grouped[cluster] ?? []).map { node in
                 Element(name: node.name,
-                        label: label(name: node.name, state: node.state,
+                        state: value(state: node.state,
                                      isFrontier: frontier.contains(node.name),
                                      isRecent: recent.contains(node.name)))
             }
@@ -391,6 +410,9 @@ struct ForceGraphView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var sim = GraphSimulation()
+    /// Bumped whenever the simulation is rebuilt, to invalidate the still
+    /// Canvas that Reduce Motion draws. See `mapCanvas`.
+    @State private var graphGeneration = 0
     @State private var scale: CGFloat = 1
     @State private var baseScale: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -413,6 +435,28 @@ struct ForceGraphView: View {
     /// Semantic Links have the same problem the first time a launch backfills
     /// them. O(edges) per body evaluation, against a canvas already redrawing
     /// at 30fps.
+    /// What the drawn *dots* depend on.
+    ///
+    /// Mastery moves without the node set or the edge set changing — reading an
+    /// article is exactly that — and the dots are drawn from `sim.nodes`, whose
+    /// colours and radii are only refreshed by `configure`. Neither
+    /// `concepts.count` nor `edgeSignature` moves, so without this the map goes
+    /// on drawing yesterday's colours.
+    ///
+    /// That was survivable while the map was only looked at. It stopped being
+    /// survivable when it started being *spoken*: the accessibility layer reads
+    /// live `Concept.masteryState`, so a dot could be announced "known" while
+    /// it was still drawn grey. Two accounts of the same dot is worse than
+    /// either one alone.
+    private var masterySignature: Int {
+        var hasher = Hasher()
+        for concept in concepts {
+            hasher.combine(concept.name)
+            hasher.combine(concept.masteryLevel)
+        }
+        return hasher.finalize()
+    }
+
     private var edgeSignature: Int {
         var hasher = Hasher()
         hasher.combine(links.count)
@@ -455,9 +499,18 @@ struct ForceGraphView: View {
     private var mapCanvas: some View {
         if reduceMotion {
             Canvas { ctx, size in
-                sim.settle(in: size)
                 draw(&ctx, size: size, pulsePhase: nil)
             }
+            // With no TimelineView there is no per-frame redraw, and
+            // `GraphSimulation` is deliberately not @Observable — so nothing
+            // invalidates this Canvas after `configure` rebuilds the net. The
+            // three handlers that call it all run *after* the body that
+            // produced this view, so the first frame would draw an empty
+            // simulation and a background backfill would leave the old edges on
+            // screen until an unrelated gesture happened to redraw. The 30fps
+            // loop used to hide that within 33ms; the generation token is what
+            // replaces it.
+            .id(graphGeneration)
         } else {
             TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
                 Canvas { ctx, size in
@@ -536,17 +589,17 @@ struct ForceGraphView: View {
             }
             if recent.contains(node.name) {
                 // Expanding, fading ripple — today's reading grew this dot.
-                    // Reduce Motion is handed a fixed phase rather than no ring:
-                    // the ripple says "today's reading grew this dot", which is
-                    // information. Dropping it would make the setting cost the
-                    // reader a fact, and settings that quietly remove content are
-                    // how accessibility features come to be seen as lesser modes.
-                    let phase = pulsePhase ?? 0.35
-                    let spread = (4 + 10 * phase) / s
+                // Reduce Motion is handed a fixed phase rather than no ring:
+                // the ripple says "today's reading grew this dot", which is
+                // information. Dropping it would make the setting cost the
+                // reader a fact, and settings that quietly remove content are
+                // how accessibility features come to be seen as lesser modes.
+                let phase = pulsePhase ?? 0.35
+                let spread = (4 + 10 * phase) / s
                 let ripple = rect.insetBy(dx: -spread, dy: -spread)
                 ctx.stroke(Path(ellipseIn: ripple),
-                               with: .color(Theme.stateLearning
-                                   .opacity(pulsePhase == nil ? 0.5 : 0.75 * (1 - phase))),
+                           with: .color(Theme.stateLearning
+                               .opacity(pulsePhase == nil ? 0.5 : 0.75 * (1 - phase))),
                            lineWidth: 2.5 / s)
             }
         }
@@ -602,30 +655,37 @@ struct ForceGraphView: View {
                     .onChanged { value in scale = min(5, max(0.5, baseScale * value)) }
                     .onEnded { _ in baseScale = scale }
             )
-            .onAppear {
-                sim.configure(concepts: concepts, links: links,
-                              semanticLinks: semanticLinks,
-                              dependencies: dependencies,
-                              clusterAnchored: clusterAnchored, in: geo.size)
-            }
-            .onChange(of: concepts.count) {
-                sim.configure(concepts: concepts, links: links,
-                              semanticLinks: semanticLinks,
-                              dependencies: dependencies,
-                              clusterAnchored: clusterAnchored, in: geo.size)
-            }
-            .onChange(of: edgeSignature) {
-                sim.configure(concepts: concepts, links: links,
-                              semanticLinks: semanticLinks,
-                              dependencies: dependencies,
-                              clusterAnchored: clusterAnchored, in: geo.size)
-            }
+            .onAppear { rebuild(in: geo.size) }
+            .onChange(of: concepts.count) { rebuild(in: geo.size) }
+            .onChange(of: edgeSignature) { rebuild(in: geo.size) }
+            .onChange(of: masterySignature) { rebuild(in: geo.size) }
         }
-        .accessibilityIdentifier("knowledgeGraph")
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Knowledge map")
         .accessibilityValue(GraphAccessibility.summary(nodes: accessibilityNodes))
         .accessibilityChildren { accessibilityDots }
+        // Last, so it lands on the element the journeys look up and pinch
+        // (`TechPulseUITests` drives "knowledgeGraph"): the modifiers above turn
+        // this into an accessibility container, and an identifier applied
+        // before them can end up on the wrong element.
+        .accessibilityIdentifier("knowledgeGraph")
+    }
+
+    /// Rebuild the net, and — when motion is reduced — run it out here.
+    ///
+    /// `settle` is the full 240-frame cap of an O(n²) pass; on the full map's
+    /// 141 dots that is millions of square roots. Doing it inside the `Canvas`
+    /// renderer, as this first did, blocked the main thread during a render and
+    /// turned "hold the map still" into "hitch the map" — the opposite of what
+    /// a reader turns Reduce Motion on for. Out here it happens once, off the
+    /// draw path, and the generation bump then schedules the single redraw.
+    private func rebuild(in size: CGSize) {
+        sim.configure(concepts: concepts, links: links,
+                      semanticLinks: semanticLinks,
+                      dependencies: dependencies,
+                      clusterAnchored: clusterAnchored, in: size)
+        if reduceMotion { sim.settle(in: size) }
+        graphGeneration += 1
     }
 
     /// The dots as VoiceOver meets them (#65).
@@ -646,7 +706,8 @@ struct ForceGraphView: View {
             ForEach(GraphAccessibility.elements(concepts: concepts,
                                                 frontier: frontier,
                                                 recent: recent)) { element in
-                Button(element.label) { onSelect(element.name) }
+                Button(element.name) { onSelect(element.name) }
+                    .accessibilityValue(element.state)
             }
         }
     }

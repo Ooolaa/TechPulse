@@ -74,19 +74,88 @@ struct AccessibilityTests {
         #expect(titleGrowth < bodyGrowth)
     }
 
-    @Test("every Dynamic Type size maps to its own content size category")
-    func everyTypeSizeMapsDistinctly() {
-        // The mapping is written out by hand because no public bridge exists.
-        // A copy-paste slip in it would silently pin two adjacent settings to
-        // the same size, which monotonicity above would then catch as a
-        // failure somewhere unrelated — catch it here instead, where it reads.
-        let all: [DynamicTypeSize] = [
-            .xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge,
-            .accessibility1, .accessibility2, .accessibility3,
-            .accessibility4, .accessibility5,
+    @Test("every Dynamic Type size maps to the right content size category")
+    func everyTypeSizeMapsCorrectly() {
+        // The mapping is written out by hand because no public bridge exists,
+        // so it is pinned pair by pair. Checking only that the twelve results
+        // are distinct would pass a whole-ladder off-by-one — xSmall→.small,
+        // small→.medium, and so on — which is distinct, monotonic, and hands
+        // every reader the size above the one they asked for.
+        let expected: [(DynamicTypeSize, UIContentSizeCategory)] = [
+            (.xSmall, .extraSmall),
+            (.small, .small),
+            (.medium, .medium),
+            (.large, .large),
+            (.xLarge, .extraLarge),
+            (.xxLarge, .extraExtraLarge),
+            (.xxxLarge, .extraExtraExtraLarge),
+            (.accessibility1, .accessibilityMedium),
+            (.accessibility2, .accessibilityLarge),
+            (.accessibility3, .accessibilityExtraLarge),
+            (.accessibility4, .accessibilityExtraExtraLarge),
+            (.accessibility5, .accessibilityExtraExtraExtraLarge),
         ]
-        let categories = all.map(\.contentSizeCategory)
-        #expect(Set(categories).count == all.count)
+        for (size, category) in expected {
+            #expect(size.contentSizeCategory == category,
+                    "\(size) mapped to \(size.contentSizeCategory), expected \(category)")
+        }
+    }
+
+    // MARK: - Article prose
+
+    @Test("article prose and the rest of the app scale to the same number")
+    func articleBodyAgreesWithTheRestOfTheApp() {
+        // Two scaling paths exist — SwiftUI views go through `.scaledFont`,
+        // article prose goes through UIKit in `SelectableText` — and the risk
+        // is that they drift while both look plausible. The body is the surface
+        // #67 calls the priority, so it is the one that must not be the odd
+        // answer out.
+        // Within a point, not equal: `SelectableText` must hand UIKit a
+        // `UIFont`, and a UIFont's size is a whole number, so prose lands on
+        // the nearest point while the SwiftUI sites keep the fraction. That
+        // gap is structural. What this guards is the gap *widening* — the two
+        // reading the reader's setting differently, which is what happens the
+        // moment one of them loses its `compatibleWith:` and starts consulting
+        // the device instead.
+        for typeSize in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
+            let uikit = SelectableText.bodyFont(size: 15, at: typeSize).pointSize
+            let swiftUI = ScaledType.size(15, at: typeSize)
+            #expect(abs(uikit - swiftUI) <= 1,
+                    "at \(typeSize) prose is \(uikit)pt and the app is \(swiftUI)pt")
+        }
+    }
+
+    @Test("article prose honours the setting it is handed, not the device's")
+    func articleBodyHonoursTheEnvironment() {
+        // The regression this guards: dropping `compatibleWith:` makes the
+        // scaling read the app-wide category, at which point every size below
+        // returns the same number and prose silently stops scaling.
+        let sizes = [DynamicTypeSize.xSmall, .large, .accessibility5]
+            .map { SelectableText.bodyFont(size: 15, at: $0).pointSize }
+        #expect(Set(sizes).count == 3, "prose ignored the setting: \(sizes)")
+        #expect(sizes[0] < sizes[1] && sizes[1] < sizes[2])
+    }
+
+    @Test("the in-app text size stays a base the system setting scales")
+    func inAppTextSizeSurvivesDynamicType() {
+        // ArticleView's Small/Medium/Large picker feeds 14/15/17.5 in as the
+        // base. The fix for #67 must not flatten those into one size — the
+        // reader's own choice has to still mean something at every setting.
+        for typeSize in [DynamicTypeSize.large, .accessibility3] {
+            let small = SelectableText.bodyFont(size: 14, at: typeSize).pointSize
+            let medium = SelectableText.bodyFont(size: 15, at: typeSize).pointSize
+            let large = SelectableText.bodyFont(size: 17.5, at: typeSize).pointSize
+            #expect(small < medium && medium < large,
+                    "the picker stopped mattering at \(typeSize)")
+        }
+    }
+
+    @Test("a zero base size cannot produce a NaN leading")
+    func zeroBaseSizeIsGuarded() {
+        // `fontSize` is a var on the view with no validation at the call site;
+        // the leading is computed as a ratio against it.
+        let point = SelectableText.bodyFont(size: 0, at: .large).pointSize
+        #expect(point > 0 && point.isFinite)
     }
 
     // MARK: - Reduce Motion
@@ -109,6 +178,12 @@ struct AccessibilityTests {
         // it. That is only honest if settle() has run the simulation all the way
         // out: freezing frame 1 of a force layout shows the reader a random
         // scatter, which is worse than the animation it replaced.
+        //
+        // Asserting "a further step moves nothing" alone would be a tautology —
+        // settle() exhausts step()'s 240-frame cap, after which step() is a
+        // no-op by construction, so it would hold even if the layout had not
+        // converged. So this checks the thing the reader actually sees: that
+        // the net was *already* at rest before the cap could have saved it.
         let sim = GraphSimulation()
         sim.configure(concepts: concepts(12), links: [], semanticLinks: [],
                       dependencies: [], clusterAnchored: true, in: size)
@@ -116,10 +191,39 @@ struct AccessibilityTests {
 
         let before = sim.nodes.map(\.position)
         sim.step(in: size)
-        let after = sim.nodes.map(\.position)
-
-        let moved = zip(before, after).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
+        let moved = zip(before, sim.nodes)
+            .map { hypot($0.x - $1.position.x, $0.y - $1.position.y) }.max() ?? 0
         #expect(moved == 0, "a settled net still moved by \(moved)")
+
+        // The real check: a fresh simulation stepped only as far as the point
+        // where motion has genuinely died down reaches the same rest, well
+        // inside the cap. If convergence ever stopped happening and only the
+        // cap was stopping the loop, this is what would fail.
+        let independent = GraphSimulation()
+        independent.configure(concepts: concepts(12), links: [], semanticLinks: [],
+                              dependencies: [], clusterAnchored: true, in: size)
+        var framesToRest = 0
+        for frame in 1...260 {
+            let previous = independent.nodes.map(\.position)
+            independent.step(in: size)
+            let delta = zip(previous, independent.nodes)
+                .map { hypot($0.x - $1.position.x, $0.y - $1.position.y) }.max() ?? 0
+            if delta == 0 { framesToRest = frame; break }
+        }
+        #expect(framesToRest > 0, "the net never came to rest at all")
+        #expect(framesToRest < 240,
+                "the net only stopped because the hard cap fired, at frame \(framesToRest)")
+    }
+
+    @Test("the ripple keeps its ring when motion is reduced")
+    func reducedMotionKeepsTheRecencyRing() {
+        // #66 takes the animation, not the fact. The drawing code reads a nil
+        // pulse phase as "hold at 0.35", and the spoken label carries the same
+        // cue for the reader who cannot see either — that pairing is the whole
+        // argument, so it is pinned here rather than left to the screenshot.
+        let label = GraphAccessibility.label(name: "Quantization", state: .new,
+                                             isFrontier: false, isRecent: true)
+        #expect(label.lowercased().contains("new today"))
     }
 
     @Test("settling spreads the dots out rather than leaving them stacked")
@@ -201,7 +305,71 @@ struct AccessibilityTests {
                       dependencies: [], clusterAnchored: false, in: size)
 
         let summary = GraphAccessibility.summary(nodes: sim.nodes)
-        #expect(summary.contains("6"))
+        #expect(summary == "6 concepts: 0 known, 0 learning, 6 not started")
+    }
+
+    @Test("the summary counts each state, not just the total")
+    func summaryBreaksDownByState() {
+        // A summary that dropped the breakdown and said only "6 concepts"
+        // would satisfy a contains("6") check and tell the reader nothing
+        // about where they are.
+        let mixed = [
+            Concept(name: "K1", category: "Alpha", definition: "d"),
+            Concept(name: "K2", category: "Alpha", definition: "d"),
+            Concept(name: "L1", category: "Alpha", definition: "d"),
+            Concept(name: "N1", category: "Alpha", definition: "d"),
+        ]
+        mixed[0].isMarkedKnown = true
+        mixed[1].isMarkedKnown = true
+        mixed[2].masteryLevel = 0.5
+
+        let sim = GraphSimulation()
+        sim.configure(concepts: mixed, links: [], semanticLinks: [],
+                      dependencies: [], clusterAnchored: false, in: size)
+        let counted = GraphAccessibility.summary(nodes: sim.nodes)
+
+        // Whatever the model's thresholds are, the three counts must sum to
+        // the total and the sentence must name all three states.
+        #expect(counted.hasPrefix("4 concepts:"))
+        for word in ["known", "learning", "not started"] {
+            #expect(counted.contains(word), "summary omitted \(word): \(counted)")
+        }
+    }
+
+    @Test("each mastery state has its own word")
+    func everyStateIsSpoken() {
+        // `.new` reads as "not started" rather than "new", because "new" beside
+        // "new today" would be two different facts wearing one word.
+        let words = [Concept.MasteryState.new, .learning, .known].map {
+            GraphAccessibility.value(state: $0, isFrontier: false, isRecent: false)
+        }
+        #expect(words == ["not started", "learning", "known"])
+    }
+
+    @Test("the overload the view actually calls carries state and cluster across")
+    func conceptsOverloadCarriesStateAndCluster() {
+        // `ForceGraphView` calls elements(concepts:) — the nodes: overload the
+        // other tests use is the one it delegates to. The copy across
+        // (masteryState → Node.state, category → cluster) is the part only this
+        // path exercises.
+        let concepts = [
+            Concept(name: "A1", category: "Alpha", definition: "d"),
+            Concept(name: "B1", category: "Beta", definition: "d"),
+            Concept(name: "A2", category: "Alpha", definition: "d"),
+        ]
+        concepts[0].isMarkedKnown = true
+
+        let elements = GraphAccessibility.elements(concepts: concepts,
+                                                   frontier: ["B1"], recent: [])
+        #expect(elements.count == 3)
+        #expect(elements.map(\.name) == ["A1", "A2", "B1"])   // regrouped by cluster
+
+        let a1 = elements.first { $0.name == "A1" }
+        #expect(a1?.state == "known", "mastery did not survive the copy")
+
+        let b1 = elements.first { $0.name == "B1" }
+        #expect(b1?.state.contains("ready to learn") == true)
+        #expect(b1?.label == "B1, \(b1!.state)")
     }
 
     @Test("walking order follows the islands, so a cluster is heard as a cluster")
