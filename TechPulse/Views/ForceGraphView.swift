@@ -89,17 +89,47 @@ final class GraphSimulation {
     /// Not cleared on `configure`. The mapping is name → size and nothing about
     /// a re-layout changes it, so surviving a Pack switch is the point; it is
     /// bounded by the number of distinct Concept names the session has drawn.
-    private var labelMetrics: [String: CGSize] = [:]
+    private var labelMetrics: [Key: CGSize] = [:]
 
     /// The point size label widths are measured at. The label pass draws at
     /// `labelReferenceSize / s` and divides the measurement by the same `s`.
     static let labelReferenceSize: CGFloat = 11
 
-    func labelSize(for name: String, measuring: (String) -> CGSize) -> CGSize {
-        if let known = labelMetrics[name] { return known }
+    /// Where each island's name goes: clear of that island's own dots.
+    ///
+    /// The name used to be pinned 58pt above the cluster's anchor — but the
+    /// anchor is the middle of the dot cloud, not the top of it, so on any
+    /// island more than a couple of rows deep the name was drawn *inside* the
+    /// island and its own dots sat on the letters. Measuring the cloud and
+    /// going above it puts the name above the thing it names.
+    ///
+    /// The 58pt drop stays as the floor, so a sparse island's name does not
+    /// drift down into it.
+    func clusterHeadings() -> [(name: String, position: CGPoint)] {
+        clusterLabels.map { label in
+            var top = label.position.y - 58
+            for (index, anchor) in anchors where anchor == label.position {
+                top = min(top, nodes[index].position.y - nodes[index].radius - 20)
+            }
+            return (label.name, CGPoint(x: label.position.x, y: top))
+        }
+    }
+
+    /// Dot labels and island names are drawn in different weights, so they are
+    /// measured and cached separately — one name can be both.
+    enum LabelKind: Hashable { case dot, island }
+
+    func labelSize(for name: String, kind: LabelKind = .dot,
+                   measuring: (String) -> CGSize) -> CGSize {
+        if let known = labelMetrics[Key(name: name, kind: kind)] { return known }
         let measured = measuring(name)
-        labelMetrics[name] = measured
+        labelMetrics[Key(name: name, kind: kind)] = measured
         return measured
+    }
+
+    private struct Key: Hashable {
+        let name: String
+        let kind: LabelKind
     }
 
     func configure(concepts: [Concept], links: [ConceptLink],
@@ -601,15 +631,10 @@ struct ForceGraphView: View {
         // (scale ≤ 1) everything behaves as before.
         let s = max(1, scale)
 
-        // Island names behind the dots.
-        for label in sim.clusterLabels {
-            ctx.draw(
-                Text(label.name.uppercased())
-                    .font(.system(size: 11 / s, weight: .heavy))
-                    .foregroundStyle(Theme.textTertiary.opacity(0.45)),
-                at: CGPoint(x: label.position.x, y: label.position.y - 58)
-            )
-        }
+        // Screen space in the simulation's coordinates, used by both the
+        // island names and the label pass to stay inside the card.
+        let visible = GraphLabelLayout.visibleRegion(size: size, scale: scale,
+                                                     offset: offset, margin: 4 / s)
 
         for edge in sim.edges {
             let from = sim.nodes[edge.a].position
@@ -640,6 +665,35 @@ struct ForceGraphView: View {
                 ctx.fill(arrow, with: .color(Theme.graphArrow))
             }
         }
+        // Island names, drawn after the edges and before the dots.
+        //
+        // They used to go down first, under everything, and lost — not to the
+        // dots, which are sparse, but to the edge spaghetti, which is not:
+        // "POLICY/SAFETY" and "EVALUATION" were crossed out by dashed lines on
+        // an ordinary map (#78). The names are what make the archipelago
+        // readable, so they now sit above the lines and still below the dots,
+        // which keeps them a watermark rather than making them chrome.
+        var headingRects: [CGRect] = []
+        for label in sim.clusterHeadings() {
+            // Kept on screen: an island that has drifted up can push its own
+            // name off the top of the card, and a name nobody can see names
+            // nothing.
+            let y = min(max(label.position.y, visible.minY + 8 / s), visible.maxY - 8 / s)
+            let text = Text(label.name.uppercased())
+                .font(.system(size: 11 / s, weight: .heavy))
+                .foregroundStyle(Theme.textTertiary.opacity(0.55))
+            let measured = sim.labelSize(for: label.name, kind: .island) { _ in
+                ctx.resolve(Text(label.name.uppercased())
+                    .font(.system(size: GraphSimulation.labelReferenceSize, weight: .heavy)))
+                    .measure(in: CGSize(width: 10_000, height: 10_000))
+            }
+            let centre = CGPoint(x: label.position.x, y: y)
+            headingRects.append(CGRect(x: centre.x - measured.width / (2 * s),
+                                       y: centre.y - measured.height / (2 * s),
+                                       width: measured.width / s, height: measured.height / s))
+            ctx.draw(text, at: centre)
+        }
+
         for node in sim.nodes {
             let radius = node.radius / s
             let rect = CGRect(x: node.position.x - radius,
@@ -683,10 +737,12 @@ struct ForceGraphView: View {
         // The region below is screen space expressed in the simulation's
         // coordinates, because the context has already been translated and
         // scaled by the time this runs.
-        let visible = GraphLabelLayout.visibleRegion(size: size, scale: scale,
-                                                     offset: offset, margin: 4 / s)
 
-        var occupied: [CGRect] = []
+        // Seeded with the island names, so a dot's label does not land on one.
+        // The headings are drawn first and would otherwise lose to every label
+        // that follows — which is how "FOUNDATIONS" ended up with "Probability
+        // & Statistics" written through it.
+        var occupied: [CGRect] = headingRects
         let byPriority = sim.labelPriority(frontier: frontier)
         for index in byPriority {
             let node = sim.nodes[index]

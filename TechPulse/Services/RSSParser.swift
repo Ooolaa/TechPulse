@@ -133,16 +133,85 @@ final class RSSParser: NSObject, XMLParserDelegate {
 }
 
 extension String {
-    /// RSS descriptions arrive as HTML; strip tags and common entities for display.
+    /// RSS descriptions arrive as HTML; strip tags and decode entities for display.
     var strippingHTML: String {
         replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .decodingHTMLEntities
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Resolve HTML character references, in one pass.
+    ///
+    /// This used to be a chain of `replacingOccurrences` over six named
+    /// entities, which was wrong twice. It had no numeric case at all, so a
+    /// curly apostrophe — far and away the most common entity in a real
+    /// headline — reached the feed verbatim: *Nvidia&#8217;s*. And a chain
+    /// cannot get the ordering right in principle. Decoding `&amp;` first turns
+    /// `&amp;#8217;`, which is a literal "&#8217;" in the source, into an
+    /// apostrophe; decoding it last leaves a stray `&amp;` inside anything an
+    /// earlier pass produced. One scan that resolves each reference exactly
+    /// once is the only ordering that is not wrong in one direction or the
+    /// other.
+    ///
+    /// Unknown named references are left exactly as they are. A feed is
+    /// attacker-controlled (see `SelectableText`, where data detectors are off
+    /// for the same reason), and guessing at an entity we do not know is how
+    /// you turn someone else's text into something we did not intend. Note the
+    /// order in `strippingHTML` is deliberate too: tags are stripped *before*
+    /// this runs, so `&lt;script&gt;` decodes to a plain string that is only
+    /// ever drawn as text and never re-parsed as markup.
+    var decodingHTMLEntities: String {
+        guard contains("&") else { return self }        // the overwhelming case
+
+        let named: [String: String] = [
+            "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
+            "nbsp": "\u{00A0}", "ndash": "–", "mdash": "—", "hellip": "…",
+            "lsquo": "\u{2018}", "rsquo": "\u{2019}",
+            "ldquo": "\u{201C}", "rdquo": "\u{201D}",
+        ]
+
+        var out = ""
+        out.reserveCapacity(count)
+        var rest = Substring(self)
+
+        while let start = rest.firstIndex(of: "&") {
+            out += rest[rest.startIndex..<start]
+            let after = rest.index(after: start)
+            // A reference is short; anything longer is an ampersand in prose.
+            let window = rest[after...].prefix(12)
+            guard let semi = window.firstIndex(of: ";") else {
+                out.append("&")
+                rest = rest[after...]
+                continue
+            }
+
+            let body = rest[after..<semi]
+            var decoded: String?
+            if body.hasPrefix("#") {
+                let digits = body.dropFirst()
+                let scalar: UInt32?
+                if digits.first == "x" || digits.first == "X" {
+                    scalar = UInt32(digits.dropFirst(), radix: 16)
+                } else {
+                    scalar = UInt32(digits, radix: 10)
+                }
+                decoded = scalar.flatMap(Unicode.Scalar.init).map(String.init)
+            } else {
+                decoded = named[String(body)]
+            }
+
+            if let decoded {
+                out += decoded
+                rest = rest[rest.index(after: semi)...]
+            } else {
+                // Not a reference we know. Emit the ampersand and carry on from
+                // just after it, so a later "&" in the same run still resolves.
+                out.append("&")
+                rest = rest[after...]
+            }
+        }
+        out += rest
+        return out
     }
 }

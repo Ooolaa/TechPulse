@@ -13,6 +13,11 @@ struct FullMapView: View {
     @State private var selectedConcept: Concept?   // drives the glossary strip
     @State private var detailConcept: Concept?     // drives the full sheet
     @State private var graphReset = UUID()
+    /// Height of whichever card is pinned over the bottom of the map — the
+    /// legend, or the glossary strip once a dot is chosen. Measured rather
+    /// than assumed, because both grew with Dynamic Type in #67 and a constant
+    /// would under-reserve at exactly the settings where reserving matters.
+    @State private var overlayHeight: CGFloat = 0
 
     private var frontierNames: Set<String> {
         KnowledgePathEngine.frontier(concepts: concepts, dependencies: dependencies)
@@ -47,6 +52,14 @@ struct FullMapView: View {
                 selectedConcept = concepts.first { $0.name == name }
             }
             .id(graphReset)
+            // Keep the net out from under the legend. The overlay is a
+            // sibling in the ZStack, so the simulation used to lay dots out
+            // across the full card and put them where nothing could read them
+            // — "Few-Shot Learning" and "Distillation" sat underneath it
+            // (#78). Shrinking the graph's frame rather than insetting the
+            // simulation keeps configure, step, the draw transform and the
+            // label pass's edge culling all working from one rectangle.
+            .padding(.bottom, overlayHeight)
             .clipShape(RoundedRectangle(cornerRadius: 22))
             if let selectedConcept {
                 glossaryStrip(selectedConcept)
@@ -117,6 +130,7 @@ struct FullMapView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.learningBorder, lineWidth: 1))
             .shadow(color: Theme.shadow.opacity(0.08), radius: 10, y: 5)
             .padding(12)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { overlayHeight = $0 }
         }
         .accessibilityIdentifier("glossaryStrip")
     }
@@ -156,6 +170,7 @@ struct FullMapView: View {
             .background(Theme.card.opacity(0.92), in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.cardBorder, lineWidth: 1))
             .padding(12)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { overlayHeight = $0 }
         }
         .accessibilityIdentifier("mapLegend")
     }
