@@ -356,6 +356,43 @@ enum GraphLabelLayout {
             .insetBy(dx: margin, dy: margin)
     }
 
+    /// Lift island names off each other.
+    ///
+    /// Placing each name above its own cluster's dots solved one problem and
+    /// caused another: the cluster anchors sit on an ellipse, so two islands a
+    /// few degrees apart get names at nearly the same height, and
+    /// DATA SCIENCE landed exactly on DEV TOOLS. Neither was readable, and
+    /// DATA SCIENCE had been fine before.
+    ///
+    /// This is not the cluster-separation question — two names a few degrees
+    /// apart on an ellipse collide at *any* separation — it is the same
+    /// collision pass the dot labels already run, which the headings were
+    /// simply never given.
+    ///
+    /// Lowest first, and a collision pushes the higher name further up, into
+    /// the empty space above the map rather than back down into the dots it
+    /// was just lifted clear of.
+    static func separate(_ rects: [CGRect], gap: CGFloat, within visible: CGRect) -> [CGRect] {
+        let order = rects.indices.sorted { rects[$0].midY > rects[$1].midY }
+        var resolved = rects
+        var placed: [CGRect] = []
+
+        for index in order {
+            var rect = resolved[index]
+            // Bounded: with a handful of islands this settles in one or two
+            // passes, and a cap means a pathological layout cannot spin here
+            // on a frame the reader is waiting for.
+            for _ in 0..<8 {
+                guard let hit = placed.first(where: { $0.intersects(rect) }) else { break }
+                rect.origin.y = hit.minY - rect.height - gap
+            }
+            rect.origin.y = max(rect.origin.y, visible.minY)
+            resolved[index] = rect
+            placed.append(rect)
+        }
+        return resolved
+    }
+
     /// The rect a label occupies under its dot, or nil if it cannot be placed
     /// inside `visible` at all — a name wider than the card, or a dot that is
     /// off screen, in which case there is nothing to caption.
@@ -673,25 +710,30 @@ struct ForceGraphView: View {
         // an ordinary map (#78). The names are what make the archipelago
         // readable, so they now sit above the lines and still below the dots,
         // which keeps them a watermark rather than making them chrome.
-        var headingRects: [CGRect] = []
-        for label in sim.clusterHeadings() {
-            // Kept on screen: an island that has drifted up can push its own
-            // name off the top of the card, and a name nobody can see names
-            // nothing.
-            let y = min(max(label.position.y, visible.minY + 8 / s), visible.maxY - 8 / s)
-            let text = Text(label.name.uppercased())
-                .font(.system(size: 11 / s, weight: .heavy))
-                .foregroundStyle(Theme.textTertiary.opacity(0.55))
+        let headings = sim.clusterHeadings()
+        var headingRects = headings.map { label -> CGRect in
             let measured = sim.labelSize(for: label.name, kind: .island) { _ in
                 ctx.resolve(Text(label.name.uppercased())
                     .font(.system(size: GraphSimulation.labelReferenceSize, weight: .heavy)))
                     .measure(in: CGSize(width: 10_000, height: 10_000))
             }
-            let centre = CGPoint(x: label.position.x, y: y)
-            headingRects.append(CGRect(x: centre.x - measured.width / (2 * s),
-                                       y: centre.y - measured.height / (2 * s),
-                                       width: measured.width / s, height: measured.height / s))
-            ctx.draw(text, at: centre)
+            // Kept on screen: an island that has drifted up can push its own
+            // name off the top of the card, and a name nobody can see names
+            // nothing.
+            let y = min(max(label.position.y, visible.minY + 8 / s), visible.maxY - 8 / s)
+            return CGRect(x: label.position.x - measured.width / (2 * s),
+                          y: y - measured.height / (2 * s),
+                          width: measured.width / s, height: measured.height / s)
+        }
+        headingRects = GraphLabelLayout.separate(headingRects, gap: 3 / s, within: visible)
+
+        for (label, rect) in zip(headings, headingRects) {
+            ctx.draw(
+                Text(label.name.uppercased())
+                    .font(.system(size: 11 / s, weight: .heavy))
+                    .foregroundStyle(Theme.textTertiary.opacity(0.55)),
+                at: CGPoint(x: rect.midX, y: rect.midY)
+            )
         }
 
         for node in sim.nodes {

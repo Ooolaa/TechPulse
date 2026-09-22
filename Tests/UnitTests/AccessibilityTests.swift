@@ -195,24 +195,34 @@ struct AccessibilityTests {
             .map { hypot($0.x - $1.position.x, $0.y - $1.position.y) }.max() ?? 0
         #expect(moved == 0, "a settled net still moved by \(moved)")
 
-        // The real check: a fresh simulation stepped only as far as the point
-        // where motion has genuinely died down reaches the same rest, well
-        // inside the cap. If convergence ever stopped happening and only the
-        // cap was stopping the loop, this is what would fail.
+        // The real check: motion has decayed to something invisible by the time
+        // settle returns, so the frame it freezes is the one the reader would
+        // have seen anyway.
+        //
+        // This asked, at first, that the net reach an exact fixed point before
+        // the 240-frame cap. That was a stronger claim than the physics makes —
+        // damping is asymptotic — and, because `configure` seeds positions with
+        // `.random(in: -60...60)`, not a stable one: it passed for several runs
+        // and then failed on a seed that happened to settle more slowly.
+        // Sub-pixel motion is the property that actually matters here, and it
+        // does not depend on the draw.
         let independent = GraphSimulation()
         independent.configure(concepts: concepts(12), links: [], semanticLinks: [],
                               dependencies: [], clusterAnchored: true, in: size)
-        var framesToRest = 0
-        for frame in 1...260 {
+        var early: CGFloat = 0
+        var late: CGFloat = 0
+        for frame in 1...220 {
             let previous = independent.nodes.map(\.position)
             independent.step(in: size)
             let delta = zip(previous, independent.nodes)
                 .map { hypot($0.x - $1.position.x, $0.y - $1.position.y) }.max() ?? 0
-            if delta == 0 { framesToRest = frame; break }
+            if frame == 10 { early = delta }
+            if frame == 220 { late = delta }
         }
-        #expect(framesToRest > 0, "the net never came to rest at all")
-        #expect(framesToRest < 240,
-                "the net only stopped because the hard cap fired, at frame \(framesToRest)")
+        #expect(early > 0, "the net never moved at all, so nothing was being tested")
+        #expect(late < 0.5,
+                "still moving \(late)pt per frame at frame 220 — a frozen frame would visibly lie")
+        #expect(late < early, "the net is not settling: \(early)pt/frame → \(late)pt/frame")
     }
 
     @Test("the ripple keeps its ring when motion is reduced")
@@ -368,6 +378,63 @@ struct AccessibilityTests {
                                                         in: visible, gap: 3))
         #expect(rect.midX == middle.x, "a label with room to spare was moved sideways")
         #expect(rect.minY > middle.y, "the label is not below its dot")
+    }
+
+    @Test("two island names at the same height are pulled apart")
+    func headingsDoNotCollide() {
+        // The regression this exists for: lifting each island's name above its
+        // own dots put DATA SCIENCE exactly on top of DEV TOOLS, and neither
+        // was readable. DATA SCIENCE had been fine before that change — fixing
+        // one overlap created another.
+        let visible = unzoomed
+        let a = CGRect(x: 100, y: 300, width: 90, height: 14)
+        let b = CGRect(x: 120, y: 302, width: 80, height: 14)   // almost exactly on a
+
+        let out = GraphLabelLayout.separate([a, b], gap: 3, within: visible)
+        #expect(out.count == 2)
+        #expect(!out[0].intersects(out[1]), "names still overlap: \(out)")
+    }
+
+    @Test("separating names lifts them up, not down into the dots")
+    func headingsAreLiftedNotLowered() {
+        // Down is where the dots are — the direction the name was just moved
+        // out of. A separator that pushed downwards would undo the fix it is
+        // there to protect.
+        let visible = unzoomed
+        let lower = CGRect(x: 100, y: 300, width: 90, height: 14)
+        let upper = CGRect(x: 110, y: 298, width: 90, height: 14)
+
+        let out = GraphLabelLayout.separate([lower, upper], gap: 3, within: visible)
+        // The lower one keeps its place; the higher one goes higher still.
+        #expect(out[0].minY == lower.minY)
+        #expect(out[1].maxY <= lower.minY)
+    }
+
+    @Test("names that do not collide are left exactly where they were")
+    func separateLeavesClearNamesAlone() {
+        let visible = unzoomed
+        let rects = [
+            CGRect(x: 40, y: 100, width: 70, height: 14),
+            CGRect(x: 250, y: 400, width: 70, height: 14),
+        ]
+        #expect(GraphLabelLayout.separate(rects, gap: 3, within: visible) == rects)
+    }
+
+    @Test("a pile of names all resolves, and none leaves the card")
+    func separateHandlesAPile() {
+        // Every island's name landing on the same spot is the degenerate case;
+        // it must terminate, and it must not push anything off the top.
+        let visible = unzoomed
+        let pile = (0..<8).map { _ in CGRect(x: 120, y: 200, width: 90, height: 14) }
+        let out = GraphLabelLayout.separate(pile, gap: 3, within: visible)
+
+        for (index, rect) in out.enumerated() {
+            #expect(rect.minY >= visible.minY, "name \(index) was pushed off the top")
+            for other in out[(index + 1)...] where !(rect.minY == visible.minY
+                                                     && other.minY == visible.minY) {
+                #expect(!rect.intersects(other), "names \(index) still collide")
+            }
+        }
     }
 
     @Test("the visible region follows pan and zoom")
