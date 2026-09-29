@@ -72,6 +72,54 @@ struct AnalysisEligibilityTests {
             vocabulary: vocabulary)
         #expect(analysis.concepts.count == 2)
     }
+
+    // MARK: - What the card is allowed to claim (#86)
+
+    @Test("a summary nothing wrote is not recorded as one a model wrote")
+    func fallbackSummaryIsNotClaimedAsModelWritten() async throws {
+        // Neither the simulator nor an A16 device has the generation model, so
+        // this exercises the only path most readers ever get: `fallbackAnalysis`
+        // taking the article's leading sentences. The card reads
+        // `summaryIsModelWritten` to decide what to say, so this flag being
+        // wrong is the screen overstating what the app did.
+        let context = try freshContext()
+        UITestSupport.seedArticle(context: context)
+        await IntelligenceService.analyzePending(context: context)
+
+        let article = try seeded(context)
+        #expect(article.summary?.isEmpty == false, "no summary to judge")
+        #expect(!article.summaryIsModelWritten,
+                "the opening lines were recorded as model-written")
+    }
+
+    @Test("the extractive summary really is the article's opening")
+    func fallbackSummaryIsTheOpening() async throws {
+        // Pins what the honest label now promises. If this ever stops being
+        // true — because the fallback started ranking sentences rather than
+        // taking them — the label has to change with it, and this is what will
+        // say so.
+        let context = try freshContext()
+        UITestSupport.seedArticle(context: context)
+        await IntelligenceService.analyzePending(context: context)
+
+        let article = try seeded(context)
+        let summary = try #require(article.summary)
+        let body = article.content.strippingHTML
+        #expect(body.hasPrefix(summary.prefix(40)),
+                "the summary does not start where the article does")
+    }
+
+    @Test("an Article claims nothing about its summary until something writes one")
+    func provenanceDefaultsToNoClaim() {
+        // Rows written before this flag existed get `false` from lightweight
+        // migration, which is the same as a fresh Article: no claim. The safe
+        // direction — mislabelling an extractive summary as extractive costs
+        // nothing, and the unsubstantiated model claim is the defect.
+        let fresh = Article(guid: "g", title: "t", content: "c",
+                            publishedAt: .now, sourceName: "s")
+        #expect(fresh.summary == nil)
+        #expect(!fresh.summaryIsModelWritten)
+    }
 }
 
 /// The wipe behind `-uitest-reset-store` claims to leave the app "exactly as a
@@ -120,4 +168,5 @@ struct ResetStoreTests {
             — the symptom the journey reports
             """)
     }
+
 }

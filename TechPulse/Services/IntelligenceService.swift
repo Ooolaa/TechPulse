@@ -68,8 +68,8 @@ enum IntelligenceService {
         let vocabulary = ((try? context.fetch(FetchDescriptor<Concept>())) ?? [])
             .map { (name: $0.name, category: $0.category, definition: $0.conceptDefinition) }
         for article in pending {
-            let analysis = await analyze(article, vocabulary: vocabulary)
-            await apply(analysis, to: article, context: context)
+            let outcome = await analyze(article, vocabulary: vocabulary)
+            await apply(outcome, to: article, context: context)
             try? context.save()
         }
         // Once, for the whole batch: scoring is over every reading at once, so
@@ -77,8 +77,19 @@ enum IntelligenceService {
         KnowledgeEngine.rebuildCoreadLinks(context: context)
     }
 
+    /// An analysis, and whether a model produced it.
+    ///
+    /// The flag travels with the result rather than being re-derived from
+    /// `isModelAvailable` at the call site: availability can change between
+    /// asking and applying, and the claim on screen has to describe the text
+    /// that is actually there.
+    struct AnalysisOutcome {
+        let analysis: ArticleAnalysis
+        let isModelWritten: Bool
+    }
+
     private static func analyze(_ article: Article,
-                                vocabulary: [(name: String, category: String, definition: String)]) async -> ArticleAnalysis {
+                                vocabulary: [(name: String, category: String, definition: String)]) async -> AnalysisOutcome {
         let body = String(article.content.strippingHTML.prefix(3000))
         if isModelAvailable {
             let session = LanguageModelSession(
@@ -91,20 +102,22 @@ enum IntelligenceService {
                 // the Pack's own vocabulary sitting in the text, and taking it
                 // would retire the Article from analysis having attached
                 // nothing (#38).
-                return response.content
+                return AnalysisOutcome(analysis: response.content, isModelWritten: true)
             }
         }
         // Fallback works on the body only — echoing the title back as a
         // "summary" is worse than showing nothing.
-        return fallbackAnalysis(title: article.title, body: body, vocabulary: vocabulary)
+        return AnalysisOutcome(
+            analysis: fallbackAnalysis(title: article.title, body: body, vocabulary: vocabulary),
+            isModelWritten: false)
     }
 
     /// Re-run analysis for one article (e.g. after full text replaced a snippet).
     static func reanalyze(_ article: Article, context: ModelContext) async {
         let vocabulary = ((try? context.fetch(FetchDescriptor<Concept>())) ?? [])
             .map { (name: $0.name, category: $0.category, definition: $0.conceptDefinition) }
-        let analysis = await analyze(article, vocabulary: vocabulary)
-        await apply(analysis, to: article, context: context)
+        let outcome = await analyze(article, vocabulary: vocabulary)
+        await apply(outcome, to: article, context: context)
         try? context.save()
         // This article's Concepts changed, so the readings behind the map did.
         KnowledgeEngine.rebuildCoreadLinks(context: context)
@@ -257,9 +270,11 @@ enum IntelligenceService {
     /// `async` for one reason: the index embeds the whole map, and #42 is that
     /// doing it here — on the main actor, inside the `task` that draws the
     /// Feed — is a two-second freeze on a large map.
-    private static func apply(_ analysis: ArticleAnalysis, to article: Article,
+    private static func apply(_ outcome: AnalysisOutcome, to article: Article,
                               context: ModelContext) async {
+        let analysis = outcome.analysis
         article.summary = analysis.summary
+        article.summaryIsModelWritten = outcome.isModelWritten
 
         let allConcepts = (try? context.fetch(FetchDescriptor<Concept>())) ?? []
         var index = await ConceptIndex.prepared(allConcepts)

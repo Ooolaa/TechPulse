@@ -190,10 +190,19 @@ struct ArticleView: View {
 
     private func summaryCard(_ summary: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Two different things, said as two different things (#86). The
+            // card called both "generated on-device", which was true of the
+            // machine and wrong about the work: on hardware without Apple
+            // Intelligence the model branch never runs, so every summary was
+            // the article's opening sentences wearing a label that implied a
+            // model had read it.
             HStack(spacing: 7) {
-                Image(systemName: "smallcircle.filled.circle")
+                Image(systemName: article.summaryIsModelWritten
+                      ? "smallcircle.filled.circle" : "text.alignleft")
                     .scaledFont(12)
-                Text("Summary · generated on-device")
+                Text(article.summaryIsModelWritten
+                     ? "Summary · generated on-device"
+                     : "Opening lines · from the article")
                     .kerning(0.5)
             }
             .scaledFont(11.5, weight: .bold)

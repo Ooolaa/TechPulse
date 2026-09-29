@@ -1,6 +1,6 @@
 # TechPulse
 
-Offline-first iOS app that aggregates AI/tech news, summarizes articles **on-device** (Foundation Models), and grows a visual knowledge map of concepts you've learned. Full product spec: [TechPulse-Build-Spec.md](TechPulse-Build-Spec.md). UI reference: [design/](design/).
+Offline-first iOS app that aggregates AI/tech news, summarizes articles **on-device** (Foundation Models) *where the hardware has Apple Intelligence*, and grows a visual knowledge map of concepts you've learned. Everywhere else — an A16 iPhone 14 Pro, the simulator — there is no on-device model to call, so the app shows the article's opening sentences and labels them as that rather than as a summary (#86). The reader can tell which they are looking at. Full product spec: [TechPulse-Build-Spec.md](TechPulse-Build-Spec.md). UI reference: [design/](design/).
 
 **Privacy:** on-device by default, and no server of ours exists, so the "Data Not Collected" App Store label applies. Every outbound connection, and exactly what each one carries, is enumerated in [PRIVACY.md](PRIVACY.md) — **no passage of what you are reading is on that list**, only words you deliberately select. The opt-in exception is your own Claude API key (Settings → AI engine), which unlocks "Go deeper", Explain and Pack generation on hardware without Apple Intelligence: "Go deeper" sends a concept's name, definition and cluster; Explain sends the word you selected plus your Pack's field and Cluster names, so your own map disambiguates the word instead of the article around it ([ADR-0006](docs/adr/0006-explain-disambiguates-from-your-pack-not-from-the-article.md), #29); generating a Pack sends the field name you typed and nothing else, because a Pack is generated to *become* your map and there is nothing of yours to disambiguate it with (#27). On hardware with Apple Intelligence, all three run on-device: Explain uses the surrounding sentence and stays on the phone, and a Pack is designed a cluster at a time without anything leaving.
 
@@ -8,7 +8,7 @@ Offline-first iOS app that aggregates AI/tech news, summarizes articles **on-dev
 
 - SwiftData models: `FeedSource`, `Article`, `Concept`, `LearningEvent`, `ConceptLink`
 - Feed pipeline: RSS/Atom/RDF parsing, offline cache, pull-to-refresh, BackgroundTasks refresh
-- On-device intelligence: Foundation Models summarization + concept extraction, NaturalLanguage fallback
+- On-device intelligence: Foundation Models summarization + concept extraction, with a NaturalLanguage fallback — which on hardware without Apple Intelligence is not a fallback but the only path, and says so on the card
 - Knowledge engine: mastery scoring, embedding-based concept matching, "I know this", time decay
 - Force-directed knowledge graph (Canvas + TimelineView) and Swift Charts progress views
 - UI test (`Tests/UITests`) drives feed → article → concept sheet → graph and saves screenshots to `/tmp/techpulse_uitest`. Each journey that takes screenshots declares its steps up front: a step that does not run fails the test, and its screenshot has to have been written by that run
