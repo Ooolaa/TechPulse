@@ -38,11 +38,26 @@ enum Theme {
     static let textPrimary = Color(light: 0x17181A, dark: 0xF0F1F3)
     /// Was #6B7280 in light, which measured 4.51:1 — passing WCAG AA by one
     /// hundredth, which is not passing so much as not yet failing.
-    static let textSecondary = Color(light: 0x69707E, dark: 0x9CA3AF)
+    ///
+    /// Darker than that floor needs to be, and deliberately: once `tertiary`
+    /// had to clear 4.5:1 too, the two landed 0.04 apart and tertiary stopped
+    /// reading as tertiary. The first fix made every rung legible and left the
+    /// bottom two the same colour, which is how legible text can still be the
+    /// wrong answer. 5.80 : 7.05 : 9.62 : 12.54 puts even steps back under
+    /// `label`, `strong` and `body`.
+    static let textSecondary = Color(light: 0x5B616D, dark: 0x9CA3AF)
     /// Was #8A919C light / #7B838F dark, measuring **2.96:1** and **4.46:1**.
     /// Both failed AA, and the light one failed it badly — this is the token
     /// under "tap for detail", "TODAY", "pinch to zoom" and the onboarding
     /// privacy footer.
+    ///
+    /// It sits on the AA floor and stays there. Reported as looking too strong
+    /// after the first pass, and the honest answer was that it was not too
+    /// dark, it was too close to `secondary` — 4.61 against 4.64. There is no
+    /// room underneath: 4.5:1 is the floor for text this size, and the old
+    /// hierarchy was bought by putting this rung below it, which is to say by
+    /// making it hard to read. Quietness that costs legibility is not a style
+    /// choice this token gets to make; the separation lives above it now.
     static let textTertiary = Color(light: 0x69717C, dark: 0x7E8691)
 
     /// The mastery vocabulary, as **fills**: the dots on the map, the ring

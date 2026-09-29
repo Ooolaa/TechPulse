@@ -332,6 +332,35 @@ struct AccessibilityTests {
         }
     }
 
+    @Test("the ink ladder is still a ladder")
+    func inkLadderKeepsItsRungs() {
+        // Passing AA is not the whole job. The first contrast pass lifted every
+        // rung over 4.5:1 and landed tertiary at 4.94 and secondary at 4.98 —
+        // legible, compliant, and the same colour, so tertiary stopped reading
+        // as tertiary. It was reported as "too strong", which it was, relative
+        // to the thing it is supposed to sit under.
+        //
+        // The floor cannot move: 4.5:1 is what text this size needs, and the
+        // old hierarchy was bought by putting tertiary below it. So the
+        // separation has to live above, and this is what holds it there.
+        let ladder: [(name: String, color: Color)] = [
+            ("textTertiary", Theme.textTertiary),
+            ("textSecondary", Theme.textSecondary),
+            ("textLabel", Theme.textLabel),
+            ("textStrong", Theme.textStrong),
+            ("textBody", Theme.textBody),
+        ]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let steps = ladder.map { contrast($0.color, on: Theme.background, style: style) }
+            for index in steps.indices.dropLast() {
+                let gap = steps[index + 1] - steps[index]
+                let mode: String = style == .dark ? "dark" : "light"
+                let note: Comment = "\(ladder[index].name) → \(ladder[index + 1].name) in \(mode): \(String(format: "%.2f", gap))"
+                #expect(gap > 0.6, note)
+            }
+        }
+    }
+
     @Test("a text token keeps the hue of the fill it stands in for")
     func textVariantsKeepTheirMeaning() {
         // The point of a separate text token is legibility, not a new palette:
