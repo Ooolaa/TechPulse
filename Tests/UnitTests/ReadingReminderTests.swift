@@ -206,4 +206,97 @@ struct ReadingReminderTests {
                     "the cue said “\(word)” — it is a nudge, not a report card")
         }
     }
+
+    // MARK: - A routine carries its hour (#80)
+
+    @Test("picking a morning routine does not schedule an evening reminder")
+    func morningRoutineIsAMorningTime() {
+        // The shipped bug: the chip set the routine and never the hour, so the
+        // summary said "after your morning coffee", the picker said 9:00 PM,
+        // and the reminder arrived at 9pm. The screen contradicted itself and
+        // the notification sided with the wrong half.
+        var intention = ReadingIntention.unset
+        intention.adopt(routine: "after my morning coffee")
+
+        #expect(intention.routine == "after my morning coffee")
+        #expect(intention.hour == 8)
+        #expect(intention.isOn)
+    }
+
+    @Test("every suggested routine lands at an hour that matches what it says")
+    func everySuggestionIsSelfConsistent() {
+        // Named ranges rather than exact times: the point is that the words and
+        // the clock agree, not which minute we picked.
+        let plausible: [String: ClosedRange<Int>] = [
+            "after my morning coffee": 6...10,
+            "over lunch": 11...14,
+            "after dinner": 18...21,
+            "before bed": 21...23,
+        ]
+        for suggestion in ReadingIntention.suggestedRoutines {
+            var intention = ReadingIntention.unset
+            intention.adopt(routine: suggestion.routine)
+            let range = try! #require(plausible[suggestion.routine])
+            #expect(range.contains(intention.hour),
+                    "\"\(suggestion.routine)\" schedules \(intention.hour):00")
+        }
+    }
+
+    @Test("the suggestions stay in the order they occur in a day")
+    func suggestionsAreInDayOrder() {
+        // The model's own comment promises this, and the chips are drawn in
+        // array order — a suggestion inserted out of order would read wrong on
+        // screen and nothing else would object.
+        let hours = ReadingIntention.suggestedRoutines.map(\.hour)
+        #expect(hours == hours.sorted())
+    }
+
+    @Test("a time the reader set is not overwritten by naming a routine")
+    func readerChosenTimeSurvives() {
+        // The decision this encodes: a suggestion carries its hour while the
+        // clock is still one of ours, and stops the moment the reader sets
+        // their own. Someone who reads at 06:45 and then taps a chip to name
+        // the habit should not lose the time that was the true part.
+        var intention = ReadingIntention.unset
+        intention.hour = 6
+        intention.minute = 45
+        #expect(!intention.timeIsOurs)
+
+        intention.adopt(routine: "before bed")
+        #expect(intention.routine == "before bed")
+        #expect(intention.hour == 6, "the reader's own time was overwritten")
+        #expect(intention.minute == 45)
+    }
+
+    @Test("switching between suggestions keeps moving the clock")
+    func suggestionsStillReplaceEachOther() {
+        // The flip side: while every time so far has been ours, changing your
+        // mind about the routine has to change the hour too, or the second
+        // choice inherits the first one's clock and the contradiction is back.
+        var intention = ReadingIntention.unset
+        intention.adopt(routine: "after my morning coffee")
+        intention.adopt(routine: "before bed")
+        #expect(intention.hour == 22)
+    }
+
+    @Test("the reader's own words leave the clock alone")
+    func customRoutineDoesNotMoveTheTime() {
+        // We know no hour for "after the school run", and guessing one would be
+        // worse than leaving the default on screen for them to set.
+        var intention = ReadingIntention.unset
+        intention.adopt(routine: "after the school run")
+        #expect(intention.routine == "after the school run")
+        #expect(intention.hour == ReadingIntention.unset.hour)
+    }
+
+    @Test("the default time is recognised as ours, not as a choice")
+    func unsetTimeCountsAsOurs() {
+        #expect(ReadingIntention.unset.timeIsOurs)
+        for suggestion in ReadingIntention.suggestedRoutines {
+            var intention = ReadingIntention.unset
+            intention.adopt(routine: suggestion.routine)
+            #expect(intention.timeIsOurs,
+                    "a time we set for \"\(suggestion.routine)\" was mistaken for the reader's")
+        }
+    }
 }

@@ -45,16 +45,21 @@ struct ReadingIntentionStep: View {
             }
 
             FlowLayout(spacing: 8) {
-                ForEach(ReadingIntention.suggestedRoutines, id: \.self) { routine in
+                ForEach(ReadingIntention.suggestedRoutines, id: \.routine) { suggestion in
+                    let routine = suggestion.routine
                     routineChip(routine.prefix(1).uppercased() + routine.dropFirst(),
                                 isSelected: !isWritingOwn && intention.routine == routine) {
                         isWritingOwn = false
-                        intention.routine = routine
-                        intention.isOn = true
+                        // Carries the hour with it — see `adopt`. A routine
+                        // that did not move the clock is how "after my morning
+                        // coffee" came to mean 9pm.
+                        intention.adopt(routine: routine)
                     }
                 }
                 routineChip("Something else…", isSelected: isWritingOwn) {
                     isWritingOwn = true
+                    // The reader's own words carry no hour we know, so the
+                    // clock is left where it is for them to set.
                     intention.routine = ""
                     intention.isOn = true
                     writingFocused = true
