@@ -504,6 +504,70 @@ enum GraphAccessibility {
         }
     }
 
+    /// One island, and the unit a VoiceOver reader actually navigates by.
+    struct Island: Identifiable {
+        let name: String
+        let summary: String
+        let elements: [Element]
+        var id: String { name }
+
+        /// What the container says before you decide whether to enter it.
+        var label: String { "\(name), \(summary)" }
+    }
+
+    /// The map as a two-level tree, which is the only shape that scales.
+    ///
+    /// The first version of this handed VoiceOver one flat list of every dot.
+    /// Every label on it was correct and the whole thing was unusable: 89
+    /// swipes to cross a map a sighted reader takes in at a glance, with no way
+    /// to skip an area you do not care about. Correct labels on the wrong
+    /// structure is still the wrong answer, and it took a person with the
+    /// screen curtain on to say so — the unit tests all passed, because they
+    /// tested whether every dot was reachable rather than whether reaching it
+    /// was bearable.
+    ///
+    /// Islands are the level the app itself navigates by: the Knowledge tab is
+    /// a list of clusters and you open one. So this mirrors the app's own shape
+    /// instead of inventing a second one for VoiceOver. A reader crosses 7–13
+    /// containers to find their area and enters only that.
+    ///
+    /// Inside an island the frontier comes first. "Ready to learn" is the small
+    /// actionable set, and it is what someone opening a knowledge map is
+    /// usually there for; making them wade through what they already know to
+    /// reach it is the same mistake at a smaller scale.
+    static func islands(concepts: [Concept],
+                        frontier: Set<String>,
+                        recent: Set<String>) -> [Island] {
+        var order: [String] = []
+        var grouped: [String: [Concept]] = [:]
+        for concept in concepts {
+            if grouped[concept.category] == nil { order.append(concept.category) }
+            grouped[concept.category, default: []].append(concept)
+        }
+
+        return order.map { category in
+            let members = grouped[category] ?? []
+            let ready = members.filter { frontier.contains($0.name) }
+            let rest = members.filter { !frontier.contains($0.name) }
+
+            let known = members.filter { $0.masteryState == .known }.count
+            var parts = ["\(members.count) concept\(members.count == 1 ? "" : "s")",
+                         "\(known) known"]
+            if !ready.isEmpty { parts.append("\(ready.count) ready to learn") }
+
+            return Island(
+                name: category,
+                summary: parts.joined(separator: ", "),
+                elements: (ready + rest).map { concept in
+                    Element(name: concept.name,
+                            state: value(state: concept.masteryState,
+                                         isFrontier: frontier.contains(concept.name),
+                                         isRecent: recent.contains(concept.name)))
+                }
+            )
+        }
+    }
+
     /// The same walk, from the Concepts the view was handed.
     ///
     /// The view builds from these rather than from `sim.nodes` because
@@ -888,15 +952,39 @@ struct ForceGraphView: View {
     /// That is the fallback path ROADMAP names — with the strip as the detail
     /// surface, a VoiceOver reader gets the same two-step the map gives
     /// everyone else, instead of a read-only list of concept names.
+    @ViewBuilder
     private var accessibilityDots: some View {
+        let islands = GraphAccessibility.islands(concepts: concepts,
+                                                 frontier: frontier,
+                                                 recent: recent)
         VStack {
-            ForEach(GraphAccessibility.elements(concepts: concepts,
-                                                frontier: frontier,
-                                                recent: recent)) { element in
-                Button(element.name) { onSelect(element.name) }
-                    .accessibilityValue(element.state)
+            // One island is the cluster screen, where the container would be a
+            // level with nothing on the other side of it — a swipe to enter a
+            // group that holds everything. Flatten it.
+            if islands.count <= 1 {
+                ForEach(islands.flatMap(\.elements)) { element in
+                    dot(element)
+                }
+            } else {
+                ForEach(islands) { island in
+                    VStack {
+                        ForEach(island.elements) { element in
+                            dot(element)
+                        }
+                    }
+                    // `.contain` is what makes the island skippable: VoiceOver
+                    // reads the label, and one swipe moves past the whole
+                    // cluster instead of through it.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(island.label)
+                }
             }
         }
+    }
+
+    private func dot(_ element: GraphAccessibility.Element) -> some View {
+        Button(element.name) { onSelect(element.name) }
+            .accessibilityValue(element.state)
     }
 
     /// Mastery states for the container's summary, taken from the Concepts

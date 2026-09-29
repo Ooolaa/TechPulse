@@ -508,6 +508,104 @@ struct AccessibilityTests {
         #expect(Set(spoken.map(\.name)) == Set(all.map(\.name)))
     }
 
+    // MARK: - The shape VoiceOver meets
+
+    private func pack() -> [Concept] {
+        // Seven clusters, 89 concepts: the shipped Pack's shape.
+        let clusters = ["Foundations", "LLMs", "Agents", "Vision",
+                        "Open Source", "Hardware", "Safety"]
+        return (0..<89).map { index in
+            Concept(name: "C\(index)", category: clusters[index % clusters.count],
+                    definition: "d")
+        }
+    }
+
+    @Test("the map is not one flat list of every dot")
+    func mapIsGroupedNotFlat() {
+        // The finding that caused this: a flat list of 89 buttons passed every
+        // test I had written and was unusable in the hand — 89 swipes to cross
+        // a map, with no way past an area you do not care about. The tests
+        // asked whether every dot was reachable, never whether reaching it was
+        // bearable. This is the missing assertion.
+        let islands = GraphAccessibility.islands(concepts: pack(),
+                                                 frontier: [], recent: [])
+        #expect(islands.count == 7)
+        #expect(islands.count < 15, "too many containers to cross at the top level")
+        #expect(islands.allSatisfy { !$0.elements.isEmpty })
+    }
+
+    @Test("no concept is lost in the grouping")
+    func groupingDropsNothing() {
+        // The structure changed; the guarantee from #65 did not. Every dot the
+        // map draws is still reachable, it just is not all at one level.
+        let all = pack()
+        let islands = GraphAccessibility.islands(concepts: all, frontier: [], recent: [])
+        let reachable = islands.flatMap(\.elements).map(\.name)
+        #expect(reachable.count == all.count)
+        #expect(Set(reachable) == Set(all.map(\.name)))
+    }
+
+    @Test("an island says what is inside before you enter it")
+    func islandSummarisesItself() {
+        // The point of the container is deciding whether to open it, which
+        // needs the counts on the outside.
+        let concepts = [
+            Concept(name: "A", category: "Foundations", definition: "d"),
+            Concept(name: "B", category: "Foundations", definition: "d"),
+            Concept(name: "C", category: "Foundations", definition: "d"),
+        ]
+        concepts[0].isMarkedKnown = true
+
+        let island = try! #require(GraphAccessibility.islands(
+            concepts: concepts, frontier: ["C"], recent: []).first)
+
+        #expect(island.name == "Foundations")
+        #expect(island.summary.contains("3 concepts"))
+        #expect(island.summary.contains("1 known"))
+        #expect(island.summary.contains("1 ready to learn"))
+        #expect(island.label.hasPrefix("Foundations, "))
+    }
+
+    @Test("an island with nothing ready does not claim any")
+    func islandOmitsAnEmptyFrontier() {
+        let island = try! #require(GraphAccessibility.islands(
+            concepts: [Concept(name: "A", category: "Foundations", definition: "d")],
+            frontier: [], recent: []).first)
+        #expect(island.summary.contains("1 concept"))
+        #expect(!island.summary.contains("ready to learn"))
+        #expect(!island.summary.contains("1 concepts"), "pluralised a single concept")
+    }
+
+    @Test("what is ready to learn comes first inside an island")
+    func frontierLeadsTheIsland() {
+        // Making someone wade through what they already know to reach the one
+        // thing they can act on is the same mistake as the flat list, at a
+        // smaller scale.
+        let concepts = (0..<6).map {
+            Concept(name: "C\($0)", category: "Foundations", definition: "d")
+        }
+        let island = try! #require(GraphAccessibility.islands(
+            concepts: concepts, frontier: ["C4", "C5"], recent: []).first)
+
+        #expect(Array(island.elements.prefix(2)).map(\.name).sorted() == ["C4", "C5"])
+        #expect(island.elements.allSatisfy { element in
+            element.name == "C4" || element.name == "C5"
+                ? element.state.contains("ready to learn")
+                : !element.state.contains("ready to learn")
+        })
+    }
+
+    @Test("crossing the map costs a swipe per island, not per dot")
+    func topLevelCostIsTheNumberOfIslands() {
+        // The number that was 89 and made it unusable. Stated as a test so the
+        // next change to this structure has to argue with it.
+        let islands = GraphAccessibility.islands(concepts: pack(),
+                                                 frontier: [], recent: [])
+        let deepest = islands.map(\.elements.count).max() ?? 0
+        #expect(islands.count <= 15, "crossing the map costs \(islands.count) swipes")
+        #expect(deepest <= 25, "the largest island still costs \(deepest) swipes to cross")
+    }
+
     @Test("the map summarises itself before the reader walks 40 dots")
     func summaryCountsTheStates() {
         // Landing on a bare list of 40 concepts tells a VoiceOver reader nothing
