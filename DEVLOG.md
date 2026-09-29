@@ -10,6 +10,59 @@
 
 ---
 
+## 2026-09-29 — The map was walkable and still unusable (#65, on device)
+
+Installed on an iPhone 14 Pro and handed to someone with VoiceOver on. The
+verdict: the full map was unusable, and 89 dots was too many.
+
+**What was wrong**
+
+Nothing that any test could see. Every dot was reachable, every label said the
+right words — name, mastery state, the dashed frontier ring, the recency
+ripple — and crossing the map cost 89 swipes with no way past an area you did
+not care about. A sighted reader takes the same map in at a glance.
+
+The structure was wrong, and correct labels on the wrong structure is still the
+wrong answer.
+
+**What it is now**
+
+A two-level tree. Islands are the level the app itself navigates by — the
+Knowledge tab is a list of clusters and you open one — so VoiceOver gets the
+app's own shape instead of a second one invented for it.
+`.accessibilityElement(children: .contain)` is what makes an island skippable:
+one swipe past a whole cluster rather than through it, with the container
+saying what is inside before you decide to enter ("Foundations, 14 concepts,
+6 known, 2 ready to learn").
+
+**7 swipes to cross the map instead of 89.** Largest island, 14. Inside an
+island the frontier leads, because "ready to learn" is the small actionable set
+and it is what someone opens a knowledge map for.
+
+Confirmed on the device by the same reader: 7 islands works, frontier-first is
+right.
+
+**Learned**
+
+- **A test can only fail on a property you thought to assert.** Mine asked
+  whether every dot was reachable and whether the labels were correct. Both
+  were true and neither was the question. Nothing asked what it *costs* to get
+  anywhere, because cost is not a property of a label — it is a property of the
+  tree, and I had not written down that the tree had a shape worth checking.
+  The fix carries that assertion now, as a number, so the next change to this
+  structure has to argue with it.
+- **"VoiceOver can reach it" and "VoiceOver can use it" are different claims,
+  and only the first one is cheap to verify.** `test-baseline.md` already said
+  this in a sentence about walking the app by hand on a device; the sentence was
+  right and I had treated it as a nicety. It is the whole difference between an
+  accessibility pass that ships a checkbox and one that ships a usable app.
+- **The device is not an optional step for this class of change.** Six journey
+  runs across two appearances, 45 screenshot steps each, and 539 green tests
+  said nothing about the defect that mattered most. One person holding the
+  phone found it in a minute.
+
+---
+
 ## 2026-09-21 — The map speaks, and the type is the reader's (#65, #66, #67)
 
 ROADMAP Horizon 1 item 2, all three parts. The template calls accessibility

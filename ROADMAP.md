@@ -36,6 +36,13 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
    one this item did not know about — article prose is `UITextView`-drawn and
    was pinned at 15pt, invisible to the `.system(size:)` count.
 
+   *Confirmed on device 2026-09-29.* The first VoiceOver version met this
+   item's acceptance and was still unusable — one flat list, 89 swipes to cross
+   the map. It is a two-level tree now: 7 islands you can skip past, frontier
+   first inside each. The lesson is worth keeping: "VoiceOver can reach it" and
+   "VoiceOver can use it" are different claims, and nothing automated here can
+   tell them apart.
+
    *Still open, found by doing it:* three text tokens fail WCAG AA **in light**
    (#77), which inverts this repo's standing assumption that dark is where drift
    hides; the full map clips its own labels at the card edge (#78); and content
