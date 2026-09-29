@@ -162,7 +162,7 @@ struct ProgressTabView: View {
                         }
                         Text("\(stage.lit) of \(stage.total) dots")
                             .scaledFont(11, weight: .bold)
-                            .foregroundStyle(Theme.stateLearning)
+                            .foregroundStyle(Theme.stateLearningText)
                     }
                     .padding(.top, 5)
                 }
@@ -214,7 +214,7 @@ struct ProgressTabView: View {
                 AreaMark(x: .value("Date", point.date), y: .value("Concepts", point.count))
                     .foregroundStyle(Theme.learningTint)
                 LineMark(x: .value("Date", point.date), y: .value("Concepts", point.count))
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
             }
             .chartYAxis { AxisMarks(position: .trailing) }
@@ -246,7 +246,7 @@ struct ProgressTabView: View {
             Chart(readingData) { point in
                 BarMark(x: .value("Day", point.day, unit: .day),
                         y: .value("Read", point.count))
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
                     .cornerRadius(4)
             }
             .chartYAxis { AxisMarks(position: .trailing) }

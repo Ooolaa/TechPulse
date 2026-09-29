@@ -289,7 +289,7 @@ struct FeedView: View {
                     .textCase(.uppercase)
             }
             .scaledFont(11, weight: .bold)
-            .foregroundStyle(Theme.stateLearning)
+            .foregroundStyle(Theme.stateLearningText)
 
             Text(rec.litPrerequisites.isEmpty
                  ? "\(rec.concept.name) is ready to learn"
@@ -361,11 +361,11 @@ struct FeedView: View {
                 if met {
                     Image(systemName: "checkmark")
                         .scaledFont(13, weight: .heavy)
-                        .foregroundStyle(Theme.stateKnown)
+                        .foregroundStyle(Theme.stateKnownText)
                 } else {
                     Text("\(done)/\(dailyGoal)")
                         .scaledFont(11, weight: .heavy)
-                        .foregroundStyle(Theme.stateLearning)
+                        .foregroundStyle(Theme.stateLearningText)
                 }
             }
             .frame(width: goalRingSize, height: goalRingSize)
@@ -502,7 +502,7 @@ struct FeedView: View {
             Spacer()
             Image(systemName: "flame")
                 .scaledFont(34, relativeTo: .title2)
-                .foregroundStyle(Theme.stateNew)
+                .foregroundStyle(Theme.stateNewText)
             Text("Nothing rising yet")
                 .scaledFont(16.5, weight: .bold)
                 .foregroundStyle(Theme.textPrimary)
@@ -527,7 +527,7 @@ struct FeedView: View {
             } else {
                 Image(systemName: "antenna.radiowaves.left.and.right")
                     .scaledFont(34, relativeTo: .title2)
-                    .foregroundStyle(Theme.stateNew)
+                    .foregroundStyle(Theme.stateNewText)
                 Text("No articles yet")
                     .scaledFont(16.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
@@ -537,7 +537,7 @@ struct FeedView: View {
                     .multilineTextAlignment(.center)
                 Button("Sync now") { Task { await sync() } }
                     .scaledFont(13, weight: .semibold)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
                     .padding(.top, 4)
             }
             Spacer()
@@ -575,7 +575,7 @@ struct ArticleCard: View {
                         Text("Read")
                     }
                     .scaledFont(11.5, weight: .semibold)
-                    .foregroundStyle(Theme.stateKnown)
+                    .foregroundStyle(Theme.stateKnownText)
                 } else {
                     Text(article.publishedAt, format: .relative(presentation: .named))
                         .scaledFont(11.5)
@@ -609,7 +609,7 @@ struct ArticleCard: View {
                     Text(gapTag)
                 }
                 .scaledFont(11, weight: .semibold)
-                .foregroundStyle(Theme.stateLearning)
+                .foregroundStyle(Theme.stateLearningText)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)

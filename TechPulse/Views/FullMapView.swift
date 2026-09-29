@@ -119,7 +119,7 @@ struct FullMapView: View {
                 Button { detailConcept = concept } label: {
                     Text("Details ›")
                         .scaledFont(12.5, weight: .bold)
-                        .foregroundStyle(Theme.stateLearning)
+                        .foregroundStyle(Theme.stateLearningText)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("glossaryDetails")

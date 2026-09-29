@@ -6,20 +6,67 @@ import UIKit
 /// gray = new, blue = learning, green = known.
 ///
 /// Every surface/text token is adaptive (light / dark). The three mastery
-/// state colors are deliberately mode-constant: they are the app's semantic
-/// vocabulary, mid-tone enough to read on both chassis, and keeping them
-/// identical preserves the color-blind-safe lightness ordering in both modes.
+/// state *fills* are deliberately mode-constant: they are the app's semantic
+/// vocabulary, and keeping them identical holds their lightness order — new
+/// lighter than known lighter than learning — which is the colour-blind-safe
+/// cue, in both modes.
+///
+/// That claim used to end "mid-tone enough to read on both chassis", and the
+/// measurements do not support it. Their order *relative to each other* is
+/// constant, as promised. Their contrast *against the chassis* is not, and
+/// inverts: `stateNew` is 2.26:1 on a light card and 7.55:1 on a dark one. So
+/// in light the green "known" dots dominate and the grey "new" ones recede,
+/// which is the intended reading — progress is what stands out — and in dark
+/// the grey ones become the brightest thing on screen and shout louder than
+/// "known". The map tells a different story depending on the reader's
+/// appearance setting, and nothing here was ever going to catch that, because
+/// it is a property of the pair and the tokens were only ever read one at a
+/// time.
+///
+/// What that settles: these are **fills**, and text needs its own tokens. See
+/// `stateNewText` and friends. What it does not settle, and is left open
+/// deliberately (#77): `stateNew` at 2.26:1 also misses WCAG's 3:1 for a
+/// graphical object that carries meaning. A mid-tone grey clearing 3:1 on both
+/// chassis does exist — the window is a relative luminance of roughly
+/// 0.13…0.30 — but taking it makes "not started" dots more prominent than the
+/// design wants them, and that is a decision about what the map should
+/// emphasise rather than a contrast bug to be patched.
 enum Theme {
     static let background = Color(light: 0xF6F7F9, dark: 0x0F1013)
     static let card = Color(light: 0xFFFFFF, dark: 0x1A1C20)
     static let cardBorder = Color(light: 0xE4E8ED, dark: 0x2A2E35)
     static let textPrimary = Color(light: 0x17181A, dark: 0xF0F1F3)
-    static let textSecondary = Color(light: 0x6B7280, dark: 0x9CA3AF)
-    static let textTertiary = Color(light: 0x8A919C, dark: 0x7B838F)
+    /// Was #6B7280 in light, which measured 4.51:1 — passing WCAG AA by one
+    /// hundredth, which is not passing so much as not yet failing.
+    static let textSecondary = Color(light: 0x69707E, dark: 0x9CA3AF)
+    /// Was #8A919C light / #7B838F dark, measuring **2.96:1** and **4.46:1**.
+    /// Both failed AA, and the light one failed it badly — this is the token
+    /// under "tap for detail", "TODAY", "pinch to zoom" and the onboarding
+    /// privacy footer.
+    static let textTertiary = Color(light: 0x69717C, dark: 0x7E8691)
 
+    /// The mastery vocabulary, as **fills**: the dots on the map, the ring
+    /// segments, the chips. Mode-constant on purpose — see the note above.
     static let stateNew = Color(hex: 0xA6ADB8)
     static let stateLearning = Color(hex: 0x3D7BE0)
     static let stateKnown = Color(hex: 0x2FA46B)
+
+    /// The same vocabulary, as **text**.
+    ///
+    /// A colour that reads well as a 16pt dot does not read well as 11pt type,
+    /// and the fills were being used for both: `stateLearning` is this app's
+    /// accent for interactive text — "Details ›", "Save key", "Go deeper" —
+    /// and measured **3.84:1** in light and **4.15:1** in dark. It failed AA
+    /// for small text in *both* modes, everywhere it was tapped.
+    ///
+    /// These are the same hues walked to 4.6:1 against both surfaces, so the
+    /// semantic link survives — blue still means learning — while the text is
+    /// actually readable. They carry light/dark pairs because text sits on a
+    /// chassis and fills sit in a vocabulary; that is the distinction the one
+    /// token was quietly serving both sides of.
+    static let stateNewText = Color(light: 0x677181, dark: 0xA7AEB8)
+    static let stateLearningText = Color(light: 0x266BDC, dark: 0x4A84E2)
+    static let stateKnownText = Color(light: 0x247F53, dark: 0x2FA56C)
 
     static let learningTint = Color(light: 0xEEF4FD, dark: 0x1A2433)
     static let knownTint = Color(light: 0xEAF6F0, dark: 0x172A1F)
@@ -27,7 +74,13 @@ enum Theme {
     static let learningBorder = Color(light: 0xDCE7F8, dark: 0x2E3D54)
     static let knownBorder = Color(light: 0xD3EBDD, dark: 0x2A4A37)
 
-    static let danger = Color(hex: 0xD9534F)
+    /// Was mode-constant #D9534F, measuring 3.96:1 in light and 4.31:1 in dark
+    /// — failing AA in both. It is nearly all text: "Likely dead · nothing
+    /// since September 2021", "Throttled · 2 articles". A Source's health is
+    /// something the reader is meant to act on, so it has to be readable before
+    /// it is red. A pair rather than a text variant, because its one non-text
+    /// use — the wrong-answer border in the quiz — clears 3:1 on both of these.
+    static let danger = Color(light: 0xD2332E, dark: 0xDB5C58)
     static let dangerTint = Color(light: 0xFDF0EF, dark: 0x3A2321)
 
     /// Neutral inset fill: progress-bar tracks, image placeholders.

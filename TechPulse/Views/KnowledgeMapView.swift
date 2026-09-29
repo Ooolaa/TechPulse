@@ -150,7 +150,7 @@ struct KnowledgeMapView: View {
             HStack(spacing: 11) {
                 Image(systemName: "circle.hexagongrid.fill")
                     .scaledFont(18, relativeTo: .title3)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Full map — one net")
                         .scaledFont(13.5, weight: .bold)
@@ -163,7 +163,7 @@ struct KnowledgeMapView: View {
             Spacer()
             Image(systemName: "chevron.right")
                 .scaledFont(12, weight: .bold)
-                .foregroundStyle(Theme.stateLearning)
+                .foregroundStyle(Theme.stateLearningText)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -177,7 +177,7 @@ struct KnowledgeMapView: View {
             HStack(spacing: 11) {
                 Image(systemName: "point.3.connected.trianglepath.dotted")
                     .scaledFont(18, relativeTo: .title3)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(stats.name) — your specialty lane")
                         .scaledFont(13.5, weight: .bold)
@@ -190,7 +190,7 @@ struct KnowledgeMapView: View {
             Spacer()
             Image(systemName: "chevron.right")
                 .scaledFont(12, weight: .bold)
-                .foregroundStyle(Theme.stateLearning)
+                .foregroundStyle(Theme.stateLearningText)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -223,7 +223,7 @@ struct ClusterCard: View {
                     Text("GAP")
                         .scaledFont(9.5, weight: .bold)
                         .kerning(0.3)
-                        .foregroundStyle(Theme.stateLearning)
+                        .foregroundStyle(Theme.stateLearningText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Theme.learningTint, in: Capsule())

@@ -155,7 +155,7 @@ struct ClusterDetailView: View {
                         Text("Next on the frontier")
                             .scaledFont(11, weight: .bold)
                             .kerning(0.5)
-                            .foregroundStyle(Theme.stateLearning)
+                            .foregroundStyle(Theme.stateLearningText)
                             .textCase(.uppercase)
                         Text(concept.name)
                             .scaledFont(15, weight: .heavy)

@@ -295,6 +295,88 @@ struct AccessibilityTests {
         }
     }
 
+    @Test("every text token clears WCAG AA on every surface it is drawn on")
+    func everyTextTokenPassesAA() {
+        // The sweep that did not exist. #77 was found by measuring pixels in a
+        // screenshot, months after the tokens shipped, because nothing here
+        // ever asked. Reading a hex pair and believing it is legible is exactly
+        // the mistake — `textTertiary` looked like a reasonable grey and was
+        // 2.96:1.
+        let surfaces: [(name: String, color: Color)] = [
+            ("background", Theme.background),
+            ("card", Theme.card),
+        ]
+        let text: [(name: String, color: Color)] = [
+            ("textPrimary", Theme.textPrimary),
+            ("textSecondary", Theme.textSecondary),
+            ("textTertiary", Theme.textTertiary),
+            ("textLabel", Theme.textLabel),
+            ("textStrong", Theme.textStrong),
+            ("textBody", Theme.textBody),
+            ("danger", Theme.danger),
+            ("stateNewText", Theme.stateNewText),
+            ("stateLearningText", Theme.stateLearningText),
+            ("stateKnownText", Theme.stateKnownText),
+        ]
+
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for surface in surfaces {
+                for token in text {
+                    let ratio = contrast(token.color, on: surface.color, style: style)
+                    let mode: String = style == .dark ? "dark" : "light"
+                    let measured: String = String(format: "%.2f", ratio)
+                    let note: Comment = "\(token.name) on \(surface.name), \(mode): \(measured):1"
+                    #expect(ratio >= 4.5, note)
+                }
+            }
+        }
+    }
+
+    @Test("a text token keeps the hue of the fill it stands in for")
+    func textVariantsKeepTheirMeaning() {
+        // The point of a separate text token is legibility, not a new palette:
+        // blue still has to mean learning. If a variant drifted to another hue
+        // the semantic link the map teaches would quietly break.
+        func hue(_ color: Color, _ style: UIUserInterfaceStyle) -> CGFloat {
+            var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+                .getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+            return h
+        }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for (fill, variant, name) in [
+                (Theme.stateLearning, Theme.stateLearningText, "learning"),
+                (Theme.stateKnown, Theme.stateKnownText, "known"),
+                (Theme.stateNew, Theme.stateNewText, "new"),
+            ] {
+                let drift = abs(hue(fill, style) - hue(variant, style))
+                #expect(min(drift, 1 - drift) < 0.05,
+                        "the \(name) text colour drifted off its fill's hue")
+            }
+        }
+    }
+
+    @Test("the mastery fills still read as marks on both chassis")
+    func masteryFillsMeetNonTextContrast() {
+        // WCAG 1.4.11 wants 3:1 for a graphical object carrying meaning, and
+        // the dot's colour *is* the mastery state. `stateNew` in light is the
+        // known exception at 2.26:1 — recorded in Theme's note as a design
+        // decision rather than patched, because the fix makes "not started"
+        // dots louder than the map wants them. This pins the other five so the
+        // exception stays one exception.
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for (fill, name) in [(Theme.stateLearning, "learning"),
+                                 (Theme.stateKnown, "known")] {
+                let ratio = contrast(fill, on: Theme.card, style: style)
+                #expect(ratio >= 3,
+                        "the \(name) dot is \(String(format: "%.2f", ratio)):1 on its card")
+            }
+        }
+        // And the exception is still exactly where the note says it is.
+        #expect(contrast(Theme.stateNew, on: Theme.card, style: .light) < 3)
+        #expect(contrast(Theme.stateNew, on: Theme.card, style: .dark) >= 3)
+    }
+
     @Test("a literal white label would have failed this")
     func literalWhiteOnAdaptiveFails() {
         // Guards the guard: if the helper above were wrong, the test before it

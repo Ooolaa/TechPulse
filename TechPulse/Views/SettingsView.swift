@@ -106,7 +106,7 @@ struct SettingsView: View {
                                 Text(suggested.count == 1
                                      ? "1 new Source suggested"
                                      : "\(suggested.count) new Sources suggested")
-                                    .foregroundStyle(Theme.stateLearning)
+                                    .foregroundStyle(Theme.stateLearningText)
                             }
                         }
                         .accessibilityIdentifier("suggestedSourcesRow")
@@ -151,7 +151,7 @@ struct SettingsView: View {
                                  : lastSynced?.formatted(.relative(presentation: .named)) ?? "never")
                         } label: {
                             Text("Sync now")
-                                .foregroundStyle(Theme.stateLearning)
+                                .foregroundStyle(Theme.stateLearningText)
                         }
                     }
                     .disabled(isSyncing)
@@ -198,7 +198,7 @@ struct SettingsView: View {
                             Link("Notifications are off for TechPulse — turn them on in Settings",
                                  destination: URL(string: UIApplication.openSettingsURLString)!)
                                 .scaledFont(13)
-                                .foregroundStyle(Theme.stateLearning)
+                                .foregroundStyle(Theme.stateLearningText)
                         }
                     }
                 } header: {
@@ -240,7 +240,7 @@ struct SettingsView: View {
                             if KeychainStore.save(keyInput.trimmingCharacters(in: .whitespacesAndNewlines)) {
                                 hasKey = true; keyInput = ""
                             }
-                        } label: { Text("Save key").foregroundStyle(Theme.stateLearning) }
+                        } label: { Text("Save key").foregroundStyle(Theme.stateLearningText) }
                         .disabled(keyInput.isEmpty)
                     }
                 } header: {

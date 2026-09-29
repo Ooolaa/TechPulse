@@ -208,7 +208,7 @@ struct PackGenerateView: View {
             } label: {
                 Text("Try again")
                     .scaledFont(15, weight: .semibold)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
             }
             .accessibilityIdentifier("generateAgain")
         } header: {

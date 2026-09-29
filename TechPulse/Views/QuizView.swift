@@ -79,7 +79,7 @@ struct QuizView: View {
                     // "which concept does this describe" questions.
                     Text(concepts.first { $0.name == question.conceptName }?.category ?? "Review")
                         .scaledFont(11, weight: .semibold)
-                        .foregroundStyle(Theme.stateLearning)
+                        .foregroundStyle(Theme.stateLearningText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Theme.learningTint, in: Capsule())
@@ -215,11 +215,21 @@ struct QuizResultView: View {
         }
     }
 
+    /// The dot beside a result row — a graphical object, so the fill.
     private func stateColor(_ state: Concept.MasteryState) -> Color {
         switch state {
         case .new: Theme.stateNew
         case .learning: Theme.stateLearning
         case .known: Theme.stateKnown
+        }
+    }
+
+    /// The state named in words next to it, which has to be read (#77).
+    private func stateTextColor(_ state: Concept.MasteryState) -> Color {
+        switch state {
+        case .new: Theme.stateNewText
+        case .learning: Theme.stateLearningText
+        case .known: Theme.stateKnownText
         }
     }
 
@@ -234,7 +244,7 @@ struct QuizResultView: View {
                 VStack(spacing: 1) {
                     Text("\(score)/\(results.count)")
                         .scaledFont(26, weight: .heavy, relativeTo: .title2)
-                        .foregroundStyle(Theme.stateKnown)
+                        .foregroundStyle(Theme.stateKnownText)
                     Text("correct")
                         .scaledFont(10.5, weight: .semibold)
                         .foregroundStyle(Theme.textTertiary)
@@ -311,7 +321,7 @@ struct QuizResultView: View {
             if result.passed {
                 Text("+0.3")
                     .scaledFont(12, weight: .bold)
-                    .foregroundStyle(stateColor(after))
+                    .foregroundStyle(stateTextColor(after))
             }
         }
         .padding(.horizontal, 15)

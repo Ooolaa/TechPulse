@@ -61,11 +61,23 @@ private struct ConceptDetail: View {
                                  coread: allLinks, semantic: semanticLinks)
     }
 
+    /// The ring itself — a graphical object, so the mode-constant fill.
     private var stateColor: Color {
         switch concept.masteryState {
         case .new: Theme.stateNew
         case .learning: Theme.stateLearning
         case .known: Theme.stateKnown
+        }
+    }
+
+    /// The percentage inside the ring. Same hue, readable weight: as a fill
+    /// `stateNew` measures 2.26:1 on a white card, so "0%" drawn in it was the
+    /// least legible text in the app (#77).
+    private var stateTextColor: Color {
+        switch concept.masteryState {
+        case .new: Theme.stateNewText
+        case .learning: Theme.stateLearningText
+        case .known: Theme.stateKnownText
         }
     }
 
@@ -205,7 +217,7 @@ private struct ConceptDetail: View {
                 .rotationEffect(.degrees(-90))
             Text("\(Int(concept.masteryLevel * 100))%")
                 .scaledFont(13, weight: .bold)
-                .foregroundStyle(stateColor)
+                .foregroundStyle(stateTextColor)
         }
         .frame(width: masteryRingSize, height: masteryRingSize)
     }
@@ -256,7 +268,7 @@ private struct ConceptDetail: View {
                 }
             }
             .scaledFont(12.5, weight: .semibold)
-            .foregroundStyle(Theme.stateLearning)
+            .foregroundStyle(Theme.stateLearningText)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(Theme.learningTint, in: RoundedRectangle(cornerRadius: 12))
         }
@@ -307,7 +319,7 @@ private struct ConceptDetail: View {
             } else if !deepenedNames.isEmpty {
                 Text(deepenedNames.joined(separator: " · "))
                     .scaledFont(11)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
                     .lineLimit(2)
             }
         }

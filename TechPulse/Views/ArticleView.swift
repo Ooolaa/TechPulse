@@ -197,7 +197,7 @@ struct ArticleView: View {
                     .kerning(0.5)
             }
             .scaledFont(11.5, weight: .bold)
-            .foregroundStyle(Theme.stateLearning)
+            .foregroundStyle(Theme.stateLearningText)
             .textCase(.uppercase)
 
             Text(summary)

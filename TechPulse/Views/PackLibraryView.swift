@@ -126,7 +126,7 @@ struct PackLibraryView: View {
             Button { isImporting = true } label: {
                 Text("Import a Pack file…")
                     .scaledFont(15, weight: .semibold)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
             }
             .accessibilityIdentifier("importPack")
         } header: {
@@ -147,7 +147,7 @@ struct PackLibraryView: View {
             Button { isGenerating = true } label: {
                 Text("Generate a Pack…")
                     .scaledFont(15, weight: .semibold)
-                    .foregroundStyle(Theme.stateLearning)
+                    .foregroundStyle(Theme.stateLearningText)
             }
             .accessibilityIdentifier("generatePackRow")
         } header: {
@@ -171,7 +171,7 @@ struct PackLibraryView: View {
             if isActive {
                 Image(systemName: "checkmark")
                     .scaledFont(14, weight: .bold)
-                    .foregroundStyle(Theme.stateKnown)
+                    .foregroundStyle(Theme.stateKnownText)
                     .accessibilityLabel("Active")
             }
         }
