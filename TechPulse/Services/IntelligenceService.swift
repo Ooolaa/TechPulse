@@ -37,6 +37,14 @@ struct TermDefinition {
     var definition: String
 }
 
+@Generable
+struct ReadingAnswer {
+    @Guide(description: "A 2 to 4 sentence answer that uses only the numbered passages, or one sentence saying they do not answer the question")
+    var answer: String
+    @Guide(description: "The numbers of the passages the answer used")
+    var passages: [Int]
+}
+
 // MARK: - Service
 
 /// On-device analysis: summarize + extract concepts via Foundation Models,
@@ -151,6 +159,26 @@ enum IntelligenceService {
     /// article is sent — only the term the reader selected, which is article
     /// text and is the most of one that ever leaves (#32). `ExplainPrompt`
     /// builds both, purely, so which is which is a test.
+    /// "Ask what I've read": an answer written on the device from passages of
+    /// the reader's own Articles. On-device only, with no opt-in path: these
+    /// are passages of what the reader is reading, which never leave the phone
+    /// (PRIVACY.md). Nil when there is no model or it fails; the caller shows
+    /// the passages either way.
+    static func answer(_ question: String, hits: [ReadingSearch.Hit],
+                       titles: [String]) async -> (answer: String, documents: [Int])? {
+        guard isModelAvailable, !hits.isEmpty else { return nil }
+        let session = LanguageModelSession(instructions: """
+            You answer a reader's question using only the numbered passages from \
+            articles they have read. Never add facts that are not in the passages. \
+            If the passages do not answer the question, say so in one sentence.
+            """)
+        let prompt = ReadingSearch.prompt(question: question, hits: hits, titles: titles)
+        guard let response = try? await session.respond(to: prompt, generating: ReadingAnswer.self),
+              !response.content.answer.isEmpty
+        else { return nil }
+        return (response.content.answer, ReadingSearch.cited(response.content.passages, of: hits))
+    }
+
     static func define(term: String, excerpt: String,
                        context: ModelContext) async -> Concept? {
         // Chosen once, purely, and then followed. The tier picks the prompt and

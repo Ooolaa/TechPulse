@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import WebKit
 
 /// Article detail, per mockup 1b: source/date caps, title,
 /// on-device summary card (M3), concept chips (M3), body text.
@@ -11,6 +12,7 @@ struct ArticleView: View {
     @State private var fetchingFullText = false
     @State private var explaining: String?
     @State private var explainFailed: String?
+    @State private var readingOriginal = false
     @AppStorage("articleTextSize") private var textSize = "Medium"
 
     private var bodyFontSize: CGFloat {
@@ -29,10 +31,10 @@ struct ArticleView: View {
             .toolbar {
                 if let link = article.link, let url = URL(string: link) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Link(destination: url) {
-                            Image(systemName: "safari")
+                        Button { readingOriginal = true } label: {
+                            Image(systemName: "globe")
                         }
-                        .accessibilityLabel("Open original article in browser")
+                        .accessibilityLabel("Read original article")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: url) {
@@ -52,6 +54,11 @@ struct ArticleView: View {
             }
             .sheet(item: $selectedConcept) { concept in
                 ConceptSheetView(concept: concept)
+            }
+            .sheet(isPresented: $readingOriginal) {
+                if let link = article.link, let url = URL(string: link) {
+                    OriginalArticleView(url: url)
+                }
             }
             .overlay(alignment: .bottom) {
                 if let explaining {
@@ -283,9 +290,9 @@ struct ArticleView: View {
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(3)
             if let link = article.link, let url = URL(string: link) {
-                Link(destination: url) {
+                Button { readingOriginal = true } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: "safari")
+                        Image(systemName: "globe")
                             .scaledFont(13, weight: .semibold)
                         Text("Read the full story")
                             .scaledFont(13.5, weight: .bold)
@@ -342,5 +349,47 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
         }
         return (CGSize(width: maxWidth == .infinity ? x : maxWidth, height: y + rowHeight), positions)
+    }
+}
+
+/// The publisher's page, read without leaving the app. A non-persistent data
+/// store: no cookies or site data outlive the sheet, so each visit looks like a
+/// new visitor. Safari stays one tap away for pages you're logged in to.
+private struct OriginalArticleView: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var page: WebPage = {
+        var config = WebPage.Configuration()
+        config.websiteDataStore = .nonPersistent()
+        return WebPage(configuration: config)
+    }()
+
+    var body: some View {
+        NavigationStack {
+            WebView(page)
+                .ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) {
+                    if page.isLoading {
+                        ProgressView(value: page.estimatedProgress)
+                            .tint(Theme.stateLearning)
+                            .accessibilityIdentifier("originalLoading")
+                    }
+                }
+                .navigationTitle(page.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                            .accessibilityIdentifier("originalDone")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Link(destination: page.url ?? url) {
+                            Image(systemName: "safari")
+                        }
+                        .accessibilityLabel("Open in Safari")
+                    }
+                }
+        }
+        .task { page.load(URLRequest(url: url)) }
     }
 }

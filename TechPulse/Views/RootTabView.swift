@@ -22,6 +22,9 @@ struct RootTabView: View {
             Tab("Settings", systemImage: "gearshape", value: "settings") {
                 SettingsView()
             }
+            Tab("Ask", systemImage: "text.magnifyingglass", value: "ask", role: .search) {
+                AskView()
+            }
         }
         .tint(Theme.stateLearning)
         .onOpenURL { url in

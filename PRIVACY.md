@@ -48,6 +48,10 @@ The app makes these outbound connections, all over HTTPS:
 3. **Article pages** — when a feed carries only a snippet, the article's own page
    from its publisher, fetched when you open it. The same traffic as any news
    reader.
+   **Reading the original**: when you tap the globe to read an article on its
+   publisher's site, that page loads inside the app, along with whatever the
+   page itself loads, as in any browser. It runs in a private session: no
+   cookies or site data are kept once you close it.
 4. **arXiv search** — when you ask a Concept with little to read for more, the
    app queries `export.arxiv.org` for recent papers. **The Concept's name is
    sent** as the search term, so this one discloses what you are studying to
