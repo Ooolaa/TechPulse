@@ -868,6 +868,54 @@ final class TechPulseUITests: XCTestCase {
         journey.finish()
     }
 
+    /// Ask what I've read: a question finds the passage in the Article that
+    /// was read, and the passage opens that Article. The simulator has no
+    /// model, so this walks the path every device has (passages, and the note
+    /// saying answers need Apple Intelligence), not the written answer.
+    func testAskWhatIveRead() throws {
+        let journey = Journey("ask what I've read",
+                              steps: [.required("ask-passages"), .required("ask-nothing")],
+                              launchArguments: ["-hasOnboarded", "YES", UITestLaunch.seedArticle])
+        let app = journey.app
+        journey.start()
+
+        let askTab = app.buttons["Ask"].firstMatch
+        journey.waitFor(askTab, "there is no Ask tab")
+        journey.tap(askTab, "Ask tab")
+        let field = app.searchFields.firstMatch
+        journey.waitFor(field, "the Ask tab has no question field")
+        field.tap()
+        field.typeText("how does RAG use vector databases\n")
+
+        let passage = app.buttons["askPassage"].firstMatch
+        journey.waitFor(passage, "a question about the planted Article found no passage of it")
+        XCTAssertTrue(app.staticTexts[UITestLaunch.seededArticleTitle].exists,
+                      "the passage found does not name the Article it came from")
+        // The simulator may report a model and then fail to run it, so either
+        // reason for there being no written answer is accepted, but one must be given.
+        journey.waitFor(app.staticTexts
+                            .matching(NSPredicate(format: "label ENDSWITH 'These are the passages that match.'"))
+                            .firstMatch,
+                        "the screen does not say why there is no written answer", timeout: 60)
+        journey.settle("the passages to draw")
+        journey.snap("ask-passages")
+
+        journey.tap(passage, "the passage")
+        journey.waitFor(app.buttons["conceptChip"].firstMatch,
+                        "the passage did not open its Article", timeout: 90)
+        journey.goBack(to: field, "the Ask screen never came back")
+
+        field.tap()
+        let clear = field.buttons["Clear text"]
+        if clear.exists { clear.tap() }
+        field.typeText("marine biology coral reefs\n")
+        journey.waitFor(app.staticTexts["Nothing you've read covers that"],
+                        "a question about nothing read did not say so")
+        journey.snap("ask-nothing")
+
+        journey.finish()
+    }
+
     /// Usability guards: every tab reachable, primary controls hittable.
     func testTabsAndTargets() throws {
         // Onboarding covered by the core journey; the wipe keeps "every tab
