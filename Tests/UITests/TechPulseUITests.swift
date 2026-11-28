@@ -868,6 +868,39 @@ final class TechPulseUITests: XCTestCase {
         journey.finish()
     }
 
+    /// The globe reads the publisher's page in a sheet, not in Safari, and
+    /// Done brings the Article back. Needs a synced Article: the planted one
+    /// has no link, so it offers no globe.
+    func testOriginalArticleOpensInApp() throws {
+        let journey = Journey("original article", steps: [.required("article-original")],
+                              launchArguments: ["-hasOnboarded", "YES"])
+        let app = journey.app
+        journey.start()
+
+        let card = app.buttons["articleCard"].firstMatch
+        journey.waitFor(card, "feed never loaded articles", timeout: 90)
+        journey.tap(card, "first article")
+
+        let globe = app.buttons["Read original article"].firstMatch
+        journey.waitFor(globe, "a synced Article offered no way to its original")
+        journey.tap(globe, "globe")
+
+        // By identifier: a loaded page can carry its own "Done" button.
+        let done = app.buttons["originalDone"].firstMatch
+        journey.waitFor(done, "the original never opened in the app")
+        XCTAssertEqual(app.state, .runningForeground, "the original left the app")
+        journey.waitUntilGone(app.progressIndicators["originalLoading"],
+                              "the publisher's page never finished loading", timeout: 45)
+        journey.settle("the page to draw")
+        journey.snap("article-original")
+
+        done.tap()
+        journey.waitUntilGone(done, "Done did not close the original")
+        journey.waitFor(globe, "the Article did not come back after Done")
+
+        journey.finish()
+    }
+
     /// Usability guards: every tab reachable, primary controls hittable.
     func testTabsAndTargets() throws {
         // Onboarding covered by the core journey; the wipe keeps "every tab
