@@ -154,7 +154,7 @@ struct ResetStoreTests {
         ActivePack.resetCache()
 
         UITestSupport.resetStore(context: context)
-        SeedData.seedIfNeeded(context: context)
+        AppLaunch.prepareStore(context: context)
         UITestSupport.seedArticle(context: context)
         await IntelligenceService.analyzePending(context: context)
 

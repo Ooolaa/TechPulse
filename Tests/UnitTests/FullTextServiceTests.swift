@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import SwiftData
 @testable import TechPulse
 
 @Suite("Full-text extraction")
@@ -50,5 +51,68 @@ struct FullTextServiceTests {
         let html = "<article>\(body)</article>"
         let text = try #require(FullTextService.extractReadableText(html: html))
         #expect(text.contains("Research & development"))
+    }
+}
+
+/// What the fetch refuses before it reads anything: a link that is not https,
+/// and a reply over `ResponseLimit.maxBytes`. Either way the reader keeps the
+/// snippet they had.
+@MainActor
+@Suite("Full-text fetching", .serialized)
+struct FullTextFetchTests {
+
+    private static let store = TestStore()
+    private static let host = "fulltext.test"
+    private static let snippet = "A short teaser."
+
+    private func article(link: String, in context: ModelContext) -> Article {
+        let article = Article(guid: link, title: "t", content: Self.snippet,
+                              publishedAt: .now, sourceName: "s")
+        article.link = link
+        context.insert(article)
+        return article
+    }
+
+    private func fetch(_ article: Article, _ context: ModelContext) async {
+        StubTransport.registerGlobally()
+        defer { StubTransport.unregisterGlobally() }
+        await FullTextService.fetchIfNeeded(article, context: context)
+    }
+
+    @Test("an http link is never requested, and the snippet stays")
+    func anHTTPLinkIsNeverFetched() async throws {
+        let context = try Self.store.makeContext()
+        StubTransport.stopServing(host: Self.host)
+        defer { StubTransport.stopServing(host: Self.host) }
+        let link = "http://\(Self.host)/plain"
+        StubTransport.serve(URL(string: link)!, body: "<article><p>" + String(repeating: "x", count: 800) + "</p></article>")
+        let article = article(link: link, in: context)
+
+        await fetch(article, context)
+
+        #expect(StubTransport.requests(to: Self.host).isEmpty)
+        #expect(article.content == Self.snippet)
+    }
+
+    @Test("a reply one byte over the cap leaves the snippet as it was")
+    func anOversizedReplyIsNotRead() async throws {
+        let context = try Self.store.makeContext()
+        StubTransport.stopServing(host: Self.host)
+        defer { StubTransport.stopServing(host: Self.host) }
+        let link = "https://\(Self.host)/huge"
+        // A page that would be read, were it not too big: only the cap stops it.
+        let paragraphs = (1...8).map {
+            "<p>Paragraph \($0): " + String(repeating: "meaningful readable sentence content ", count: 3) + "</p>"
+        }.joined()
+        let page = "<html><body><article>\(paragraphs)</article></body></html>"
+        let body = page + String(repeating: " ", count: ResponseLimit.maxBytes + 1 - page.utf8.count)
+        #expect(body.utf8.count == ResponseLimit.maxBytes + 1)
+        StubTransport.serve(URL(string: link)!, body: body)
+        let article = article(link: link, in: context)
+
+        await fetch(article, context)
+
+        #expect(StubTransport.requests(to: Self.host).count == 1, "the request went out")
+        #expect(article.content == Self.snippet)
     }
 }

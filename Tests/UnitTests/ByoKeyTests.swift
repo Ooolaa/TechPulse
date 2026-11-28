@@ -45,6 +45,40 @@ struct KeychainStoreTests {
         #expect(KeychainStore.delete(account: account))
         #expect(KeychainStore.read(account: account) == nil)
     }
+
+    /// Whether this process can reach the Keychain at all. Asked as a trait, so
+    /// an unsigned test host records a skip rather than a pass that checked
+    /// nothing.
+    private static var keychainReachable: Bool {
+        let probe = "unit-test-probe"
+        defer { KeychainStore.delete(account: probe) }
+        return KeychainStore.saveStatus("probe", account: probe) != errSecMissingEntitlement
+    }
+
+    /// The protection class is the whole promise of storing the key here:
+    /// readable only after first unlock, on this device, and never synced.
+    @Test("the saved key stays on this device and is never synced",
+          .enabled(if: keychainReachable, "Keychain unreachable here (errSecMissingEntitlement)"))
+    func protectionClass() throws {
+        let account = "unit-test-protection"
+        defer { KeychainStore.delete(account: account) }
+        #expect(KeychainStore.saveStatus("sk-ant-test-3", account: account) == errSecSuccess)
+
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "com.johnchen.TechPulse",
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        #expect(SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess)
+        let attributes = try #require(result as? [String: Any])
+        #expect(attributes[kSecAttrAccessible as String] as? String
+                == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        #expect((attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == false)
+    }
 }
 
 // MARK: - Anthropic client

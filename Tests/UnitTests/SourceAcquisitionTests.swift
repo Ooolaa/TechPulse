@@ -392,7 +392,7 @@ struct SourceAcquisitionTests {
         // flagship's Sources arrive instead.
         try PackInstaller.install(try security(), origin: .builtin, context: context)
 
-        SeedData.seedIfNeeded(context: context)
+        AppLaunch.prepareStore(context: context)
 
         let subscribed = try subscribedURLs(context)
         #expect(subscribed == Set(try security().suggestedSources.map(\.url)))

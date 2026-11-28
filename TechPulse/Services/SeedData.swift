@@ -8,23 +8,6 @@ enum SeedData {
         "https://medium.com/feed/kaggle-blog",
     ]
 
-    @MainActor
-    static func seedIfNeeded(context: ModelContext) {
-        seedResumeKnowledgeIfNeeded(context: context)
-        // After the resume: the built-in Pack installs over the top, so
-        // anything already known (Fine-Tuning, PyTorch) stays green and
-        // everything joins its Cluster. The map now comes from a Pack file.
-        PackMigration.ensureBuiltinInstalled(context: context)
-        // After the Pack, not before it: which Sources this reader should be
-        // offered comes from the Pack they are on, and which Pack that is is
-        // only settled by the line above (#47).
-        acquireSourcesIfNeeded(context: context)
-        // Both kinds of derived edge are settled at launch, so a store written
-        // before either existed opens on the same map a fresh install would.
-        PackMigration.ensureSemanticLinks(context: context)
-        KnowledgeEngine.rebuildCoreadLinks(context: context)
-    }
-
     /// What the app may do to a reader's Sources unprompted, which is almost
     /// nothing: retire the ones that turned out dead, and — on a store that
     /// had none at all — subscribe what the Active Pack suggests.

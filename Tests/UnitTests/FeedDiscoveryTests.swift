@@ -219,6 +219,24 @@ struct FeedDiscoveryTests {
                 "the Source the reader left unticked was never asked")
     }
 
+    /// The offer never builds an http suggestion, so this is the second lock:
+    /// one that reaches `accept` ticked anyway is neither asked nor subscribed.
+    @Test("a ticked http suggestion is never probed and never subscribed")
+    func anHTTPSuggestionIsNeverProbed() async throws {
+        let context = try makeContext()
+        let secure = suggestion("/secure.xml", name: "Secure")
+        let plainURL = URL(string: "http://\(Self.otherHost)/plain.xml")!
+        let plain = PackFile.PackSource(name: "Plain", url: plainURL.absoluteString, category: "LLMs")
+        StubTransport.serve(url("/secure.xml"), body: feed(items: 1))
+        StubTransport.serve(plainURL, body: feed(items: 1))
+
+        _ = await accept([secure, plain], in: context)
+
+        #expect(StubTransport.requests(to: Self.otherHost).isEmpty,
+                "the http suggestion was asked over plain text")
+        #expect(try subscribedURLs(in: context) == [secure.url])
+    }
+
     /// #44's property, which probing must not reintroduce: a Pack may suggest
     /// 30 Sources, and asking a host all of them at once is how it starts
     /// refusing. Asserted through overlap rather than timing, as `FeedSyncTests`
