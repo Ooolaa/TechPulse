@@ -309,7 +309,7 @@ struct FeedView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
-                        .background(Theme.stateLearning, in: Capsule())
+                        .background(Theme.stateLearningText, in: Capsule())  // white needs the darker blue at this size: 4.98:1, not 4.11:1
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 3)
@@ -550,8 +550,10 @@ struct ArticleCard: View {
     var gapTag: String?
 
     private var preview: String {
+        // Claim a summary only when a model wrote one; the extractive path is
+        // the opening lines, which is what a preview is anyway (as ArticleView).
         if let summary = article.summary, !summary.isEmpty {
-            return "On-device summary — \(summary)"
+            return article.summaryIsModelWritten ? "On-device summary — \(summary)" : summary
         }
         return article.content.strippingHTML
     }

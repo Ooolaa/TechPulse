@@ -5,7 +5,9 @@ import SwiftData
 /// "ready to learn" frontier rings and a NEXT ON THE FRONTIER card.
 struct ClusterDetailView: View {
     let clusterName: String
-    @Query private var concepts: [Concept]
+    @Query private var stored: [Concept]
+    /// Only what the active Pack's map draws: a retired Pack's "Foundations" is not this one's (ADR-0015).
+    private var concepts: [Concept] { stored.filter(ActivePack.inUse.maps) }
     @Query private var dependencies: [ConceptDependency]
     @State private var selectedConcept: Concept?
     @State private var graphReset = UUID()
@@ -173,7 +175,7 @@ struct ClusterDetailView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(Theme.stateLearning, in: Capsule())
+                        .background(Theme.stateLearningText, in: Capsule())  // white needs the darker blue at this size: 4.98:1, not 4.11:1
                 }
                 .padding(.horizontal, 15)
                 .padding(.vertical, 13)

@@ -13,3 +13,6 @@ INTERVIEW-RESPONSE.md
 # Agent worktrees. `.claude/agents/` and `.claude/commands/` are the repo's own
 # and are tracked; these are per-session checkouts of it.
 .claude/worktrees/
+
+# UX audit screenshots: 17 MB of PNGs, kept locally beside the report.
+docs/ux-audit-*-evidence/

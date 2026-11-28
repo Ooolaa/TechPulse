@@ -122,16 +122,18 @@ final class TechPulseUITests: XCTestCase {
         drillThroughArticleRow(journey, snapping: "3c-article-from-sheet", backTo: closeSheet,
                                missing: "the sheet lists no Article, not even the one this Concept came from")
 
-        // "I know this" — an outcome, not a screenshot: the button is offered
-        // before and refused after.
+        // "I know this" — an outcome, not a screenshot: the button marks the
+        // Concept, then stays to take the mark back, because a mis-tap on the
+        // sheet's biggest button has to be recoverable.
         let know = app.buttons["knowButton"].firstMatch
         journey.waitFor(know, "the sheet has no “I know this” button")
-        XCTAssertEqual(Journey.state(of: know)?.isEnabled, true,
+        XCTAssertEqual(Journey.state(of: know)?.label, "✓ I know this",
                        "“I know this” was already spent on a Concept the journey just met")
         know.tap()
-        // Nil keeps waiting: the button is meant to stay and refuse, so a
+        // Nil keeps waiting: the button is meant to stay and offer Undo, so a
         // sheet that took it away is a failure and not a pass.
-        journey.waitUntil(know, "the Concept never became Known") { $0?.isEnabled == false }
+        journey.waitUntil(know, "the Concept never became Known") { $0?.label == "Known ✓ · Undo" }
+        XCTAssertEqual(Journey.state(of: know)?.isEnabled, true, "a Known Concept offers no Undo")
         journey.snap("4-marked-known")
 
         // Dismiss through the affordance built for it, not `swipeDown`.

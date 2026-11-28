@@ -18,13 +18,12 @@ enum KnowledgePathEngine {
         var ratio: Double { total == 0 ? 0 : Double(lit) / Double(total) }
     }
 
-    /// Pack clusters in reading order, then any extra categories (resume, articles).
+    /// The Pack's Clusters in reading order, counting only what its map draws
+    /// (ADR-0015). Concepts outside the map are listed apart, not as extra Clusters.
     static func clusterStats(concepts: [Concept],
                              pack: ActivePack = .inUse) -> [ClusterStats] {
-        let grouped = Dictionary(grouping: concepts, by: \.category)
-        let packNames = pack.clusterOrder
-        let extraNames = grouped.keys.filter { !packNames.contains($0) }.sorted()
-        return (packNames + extraNames).compactMap { name in
+        let grouped = Dictionary(grouping: concepts.filter(pack.maps), by: \.category)
+        return pack.clusterOrder.compactMap { name in
             guard let members = grouped[name], !members.isEmpty else { return nil }
             return ClusterStats(name: name, total: members.count,
                                 lit: members.filter(isLit).count)

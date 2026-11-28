@@ -43,11 +43,16 @@ struct ActivePack {
     /// Where this Pack came from. The reader is told, and launch uses it to
     /// leave a Pack they chose themselves alone.
     let origin: PackOrigin
+    /// Concepts that only a retired Pack names. They keep their Mastery, but
+    /// this Pack's map does not draw them, even where a Cluster name such as
+    /// "Foundations" is shared (ADR-0015).
+    let otherPacksConceptNames: Set<String>
+    private let memberNames: Set<String>
 
     init(field: String, specialtyCluster: String?, clusterOrder: [String],
          stages: [PackFile.PackStage], suggestedSources: [PackFile.PackSource],
          conceptNames: [String], sideQuestConcepts: [String],
-         origin: PackOrigin) {
+         origin: PackOrigin, otherPacksConceptNames: Set<String> = []) {
         self.field = field
         self.specialtyCluster = specialtyCluster
         self.clusterOrder = clusterOrder
@@ -56,13 +61,26 @@ struct ActivePack {
         self.conceptNames = conceptNames
         self.sideQuestConcepts = sideQuestConcepts
         self.origin = origin
+        self.memberNames = Set(conceptNames)
+        self.otherPacksConceptNames = otherPacksConceptNames.subtracting(conceptNames)
+    }
+
+    /// Whether this Pack's map draws a Concept (ADR-0015): one the Pack names,
+    /// or one filed under its Clusters that no other installed Pack names,
+    /// such as a dot grown from reading. Everything else (a retired Pack's
+    /// Concepts, looked-up words, adopted Rising terms, the seeded résumé)
+    /// keeps its Mastery and is listed outside the map instead.
+    func maps(_ concept: Concept) -> Bool {
+        memberNames.contains(concept.name)
+            || (clusterOrder.contains(concept.category)
+                && !otherPacksConceptNames.contains(concept.name))
     }
 
     /// Reads a stored record, which is not trusted to name each Concept once —
     /// see `[String].namedOnce`. Normalising here rather than at each reader
     /// keeps one dot from being counted as two everywhere downstream: the
     /// reading order, the library's Concept count, the side-quest total.
-    init(record: InstalledPack) {
+    init(record: InstalledPack, otherPacksConceptNames: Set<String> = []) {
         self.init(field: record.field,
                   specialtyCluster: record.specialtyCluster,
                   clusterOrder: record.clusterOrder,
@@ -70,7 +88,8 @@ struct ActivePack {
                   suggestedSources: record.suggestedSources,
                   conceptNames: record.conceptNames.namedOnce,
                   sideQuestConcepts: record.sideQuestConcepts.namedOnce,
-                  origin: record.packOrigin)
+                  origin: record.packOrigin,
+                  otherPacksConceptNames: otherPacksConceptNames)
     }
 
     /// The order Concepts should be met in — what reduces a Frontier holding

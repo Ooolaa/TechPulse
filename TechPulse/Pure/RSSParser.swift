@@ -99,7 +99,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
         case "link":
             if item.link.isEmpty { item.link = text }
         case "description", "summary":
-            if item.content.isEmpty { item.content = text }
+            if item.content.isEmpty { item.content = Self.droppingArxivPreamble(text) }
         case "content:encoded", "content":
             if text.count > item.content.count { item.content = text }
         case "pubdate", "published", "updated", "dc:date":
@@ -109,6 +109,16 @@ final class RSSParser: NSObject, XMLParserDelegate {
         }
         current = item
         buffer = ""
+    }
+
+    /// arXiv's RSS opens every description with "arXiv:2611.33197v1 Announce
+    /// Type: new Abstract:", which would otherwise lead every card preview and
+    /// the extractive summary. Anything else passes through unchanged.
+    static func droppingArxivPreamble(_ text: String) -> String {
+        guard let match = text.firstMatch(of: #/^\s*arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*/#) else {
+            return text
+        }
+        return String(text[match.range.upperBound...])
     }
 
     // MARK: Date parsing — RFC 822 (RSS) and ISO 8601 (Atom)

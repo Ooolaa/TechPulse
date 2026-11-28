@@ -28,7 +28,10 @@ extension ActivePack {
     }
 
     static func load(context: ModelContext) -> ActivePack? {
-        activeRecord(context: context).map(ActivePack.init)
+        guard let active = activeRecord(context: context) else { return nil }
+        let retired = FetchDescriptor<InstalledPack>(predicate: #Predicate { !$0.isActive })
+        let others = Set(((try? context.fetch(retired)) ?? []).flatMap(\.conceptNames))
+        return ActivePack(record: active, otherPacksConceptNames: others)
     }
 
     /// The stored record behind the active Pack, for the callers that need the

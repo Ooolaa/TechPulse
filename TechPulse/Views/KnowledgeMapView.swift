@@ -4,13 +4,21 @@ import SwiftData
 /// Knowledge tab (design 4a): the active Pack's field as cluster cards —
 /// lit vs dim — with a GAP badge and the specialty lane.
 struct KnowledgeMapView: View {
-    @Query private var concepts: [Concept]
+    @Query private var stored: [Concept]
     @State private var searchText = ""
     @State private var selectedConcept: Concept?
+    @State private var showingOutside = false
 
+    /// What the active Pack's map draws; everything else is `outside` (ADR-0015).
+    private var concepts: [Concept] { stored.filter(ActivePack.inUse.maps) }
+    private var outside: [Concept] {
+        stored.filter { !ActivePack.inUse.maps($0) }.sorted { $0.name < $1.name }
+    }
+
+    /// Search still reaches every Concept, on the map or not.
     private var searchResults: [Concept] {
         guard !searchText.isEmpty else { return [] }
-        return concepts
+        return stored
             .filter { $0.name.localizedCaseInsensitiveContains(searchText) }
             .sorted { $0.masteryLevel > $1.masteryLevel }
     }
@@ -89,6 +97,11 @@ struct KnowledgeMapView: View {
                         .accessibilityIdentifier("clusterCard")
                         .padding(.top, 10)
                     }
+
+                    if !outside.isEmpty {
+                        outsideSection
+                            .padding(.top, 10)
+                    }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -115,24 +128,7 @@ struct KnowledgeMapView: View {
     private var searchResultsList: some View {
         VStack(spacing: 8) {
             ForEach(searchResults.prefix(12)) { concept in
-                Button { selectedConcept = concept } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(concept.name)
-                                .scaledFont(14.5, weight: .bold)
-                                .foregroundStyle(Theme.textPrimary)
-                            Text(concept.category)
-                                .scaledFont(11.5)
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        Spacer()
-                        ConceptChip(concept: concept, detailed: true)
-                    }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 12)
-                    .techPulseCard()
-                }
-                .buttonStyle(.plain)
+                conceptRow(concept)
             }
             if searchResults.isEmpty {
                 Text("No concepts match “\(searchText)”")
@@ -142,6 +138,63 @@ struct KnowledgeMapView: View {
             }
         }
         .padding(.top, 12)
+    }
+
+    private func conceptRow(_ concept: Concept) -> some View {
+        Button { selectedConcept = concept } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(concept.name)
+                        .scaledFont(14.5, weight: .bold)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(concept.category)
+                        .scaledFont(11.5)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                Spacer()
+                ConceptChip(concept: concept, detailed: true)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .techPulseCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Concepts this Pack's map does not draw: from other Packs, looked-up
+    /// words, adopted Rising terms. Collapsed, because they are kept, not lost (ADR-0015).
+    private var outsideSection: some View {
+        VStack(spacing: 8) {
+            Button { withAnimation { showingOutside.toggle() } } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Outside this map · \(outside.count)")
+                            .scaledFont(13.5, weight: .bold)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("From other Packs and your own reading. Progress is kept.")
+                            .scaledFont(11.5)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .scaledFont(12, weight: .bold)
+                        .foregroundStyle(Theme.stateLearningText)
+                        .rotationEffect(.degrees(showingOutside ? 180 : 0))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .techPulseCard()
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("outsideMap")
+            .accessibilityValue(showingOutside ? "Expanded" : "Collapsed")
+
+            if showingOutside {
+                ForEach(outside) { concept in
+                    conceptRow(concept)
+                }
+            }
+        }
     }
 
     /// One net, no topic walls — every dot connected (design request).

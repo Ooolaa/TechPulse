@@ -5,7 +5,9 @@ import Charts
 /// Progress (mockup 1e): stat tiles, cumulative concept growth,
 /// reading bars, weekly quiz banner (quiz itself ships in M6).
 struct ProgressTabView: View {
-    @Query private var concepts: [Concept]
+    @Query private var stored: [Concept]
+    /// Only what the active Pack's map draws, so these tiles agree with Knowledge (ADR-0015).
+    private var concepts: [Concept] { stored.filter(ActivePack.inUse.maps) }
     @Query private var articles: [Article]
     @Environment(\.modelContext) private var modelContext
     @State private var quizRequest: QuizRequest?

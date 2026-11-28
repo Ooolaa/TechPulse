@@ -156,7 +156,9 @@ struct ArticleView: View {
                         .padding(.top, 16)
                 }
 
-                if let summary = article.summary, !summary.isEmpty {
+                // Only a model's summary earns the card: the extractive one is
+                // the body's own opening lines, which start right below it.
+                if let summary = article.summary, !summary.isEmpty, article.summaryIsModelWritten {
                     summaryCard(summary)
                         .padding(.top, 14)
                 }
@@ -197,19 +199,12 @@ struct ArticleView: View {
 
     private func summaryCard(_ summary: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Two different things, said as two different things (#86). The
-            // card called both "generated on-device", which was true of the
-            // machine and wrong about the work: on hardware without Apple
-            // Intelligence the model branch never runs, so every summary was
-            // the article's opening sentences wearing a label that implied a
-            // model had read it.
+            // Shown only for a model-written summary (#86): the extractive one
+            // is the article's opening sentences, which the body repeats.
             HStack(spacing: 7) {
-                Image(systemName: article.summaryIsModelWritten
-                      ? "smallcircle.filled.circle" : "text.alignleft")
+                Image(systemName: "smallcircle.filled.circle")
                     .scaledFont(12)
-                Text(article.summaryIsModelWritten
-                     ? "Summary · generated on-device"
-                     : "Opening lines · from the article")
+                Text("Summary · generated on-device")
                     .kerning(0.5)
             }
             .scaledFont(11.5, weight: .bold)
@@ -300,7 +295,7 @@ struct ArticleView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
-                    .background(Theme.stateLearning, in: Capsule())
+                    .background(Theme.stateLearningText, in: Capsule())  // white needs the darker blue at this size: 4.98:1, not 4.11:1
                 }
             }
         }

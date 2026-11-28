@@ -327,19 +327,23 @@ private struct ConceptDetail: View {
 
     private var actionButtons: some View {
         HStack(spacing: 10) {
+            // A toggle, so a mis-tap on the sheet's biggest button can be taken back.
             Button {
-                KnowledgeEngine.markKnown(concept, context: modelContext)
+                if concept.isMarkedKnown {
+                    KnowledgeEngine.unmarkKnown(concept, context: modelContext)
+                } else {
+                    KnowledgeEngine.markKnown(concept, context: modelContext)
+                }
             } label: {
-                Text(concept.isMarkedKnown ? "Known ✓" : "✓ I know this")
+                Text(concept.isMarkedKnown ? "Known ✓ · Undo" : "✓ I know this")
                     .scaledFont(15, weight: .bold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(concept.isMarkedKnown ? Theme.stateKnownText : .white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
-                    .background(concept.isMarkedKnown ? Theme.stateKnown.opacity(0.5) : Theme.stateKnown,
+                    .background(concept.isMarkedKnown ? Theme.knownTint : Theme.stateKnown,
                                 in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .disabled(concept.isMarkedKnown)
             .accessibilityIdentifier("knowButton")
 
             Button { quizzing = true } label: {

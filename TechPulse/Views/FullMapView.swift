@@ -6,7 +6,9 @@ struct FullMapRoute: Hashable {}
 /// The whole net in one view: every concept connected across all clusters —
 /// co-occurrence links plus dependency edges, no topic walls.
 struct FullMapView: View {
-    @Query(sort: \Concept.masteryLevel, order: .reverse) private var concepts: [Concept]
+    @Query(sort: \Concept.masteryLevel, order: .reverse) private var stored: [Concept]
+    /// Only what the active Pack's map draws (ADR-0015).
+    private var concepts: [Concept] { stored.filter(ActivePack.inUse.maps) }
     @Query private var links: [ConceptLink]
     @Query private var semanticLinks: [SemanticLink]
     @Query private var dependencies: [ConceptDependency]
