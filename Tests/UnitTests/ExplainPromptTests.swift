@@ -160,6 +160,7 @@ struct ExplainPromptTests {
 /// ADR-0006 kept Explain on hardware without Apple Intelligence rather than
 /// deleting it, so the third tier — no on-device model *and* no key — has to end
 /// in nothing happening, not in a crash or a half-made Concept.
+extension AnthropicHostAndKey {
 @MainActor
 @Suite("Explain with no model and no key", .serialized)
 struct ExplainDegradationTests {
@@ -192,4 +193,5 @@ struct ExplainDegradationTests {
         #expect(try context.fetch(FetchDescriptor<Concept>()).isEmpty,
                 "a path that cannot explain anything must not leave a dot behind")
     }
+}
 }

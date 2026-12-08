@@ -350,10 +350,7 @@ enum PackGenerator {
     /// version is worth reporting on its own. This reads a reply, where "there
     /// is prose around it" is the normal case rather than a fault.
     nonisolated static func parseRemoteJSON(_ text: String) -> PackFile? {
-        guard let start = text.firstIndex(of: "{"),
-              let end = text.lastIndex(of: "}"), start < end else { return nil }
-        return try? JSONDecoder().decode(PackFile.self,
-                                         from: Data(String(text[start...end]).utf8))
+        AnthropicClient.decodeObject(PackFile.self, from: text)
     }
 
     // MARK: Sanitizer — make untrusted output installable, or fail with a reason

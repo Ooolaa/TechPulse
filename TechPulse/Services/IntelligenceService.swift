@@ -207,9 +207,7 @@ enum IntelligenceService {
                   let text = try? await AnthropicClient().complete(system: prompt.system,
                                                                    user: prompt.user,
                                                                    maxTokens: 512, apiKey: key),
-                  let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"),
-                  let parsed = try? JSONDecoder().decode(RemoteDefinition.self,
-                                                         from: Data(String(text[start...end]).utf8))
+                  let parsed = AnthropicClient.decodeObject(RemoteDefinition.self, from: text)
             else { return nil }
             result = (parsed.name, parsed.definition)
         case .unavailable:
@@ -258,9 +256,7 @@ enum IntelligenceService {
             """
             guard let text = try? await AnthropicClient().complete(system: system, user: prompt,
                                                                    maxTokens: 1024, apiKey: key),
-                  let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"),
-                  let parsed = try? JSONDecoder().decode(RemoteExpansion.self,
-                                                         from: Data(String(text[start...end]).utf8))
+                  let parsed = AnthropicClient.decodeObject(RemoteExpansion.self, from: text)
             else { return [] }
             items = parsed.subConcepts.map { ($0.name, $0.definition) }
         } else {
