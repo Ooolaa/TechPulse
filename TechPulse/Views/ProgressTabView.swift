@@ -42,6 +42,8 @@ struct ProgressTabView: View {
                     .padding(.horizontal, 4)
                     .padding(.top, 6)
 
+                    ReadingPetCard()
+
                     HStack(spacing: 10) {
                         statTile("\(concepts.count)", "concepts on map", Theme.textPrimary)
                         statTile("\(masteredCount)", "mastered", Theme.stateKnown)
