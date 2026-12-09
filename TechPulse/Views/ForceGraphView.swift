@@ -135,22 +135,21 @@ final class GraphSimulation {
     func configure(concepts: [Concept], links: [ConceptLink],
                    semanticLinks: [SemanticLink] = [],
                    dependencies: [ConceptDependency] = [],
-                   clusterAnchored: Bool = false, in size: CGSize) {
+                   clusterAnchored: Bool = false, clusterOrder: [String] = [],
+                   in size: CGSize) {
         // Keep positions of existing nodes so re-configuration doesn't scatter the net.
         let existing = Dictionary(nodes.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
 
-        // Cluster islands: anchor points on an ellipse, one per category.
+        // Cluster islands, one per category, in the Pack's order where it has
+        // one. A grid, not the ellipse it used to be: a dozen islands on a ring
+        // crowd the card's edges and leave its middle empty.
         var anchorByCategory: [String: CGPoint] = [:]
         if clusterAnchored {
-            let categories = Array(Set(concepts.map(\.category))).sorted()
-            let radiusX = size.width * 0.30
-            let radiusY = size.height * 0.32
-            for (index, category) in categories.enumerated() {
-                let angle = (2 * .pi * CGFloat(index)) / CGFloat(max(1, categories.count)) - .pi / 2
-                anchorByCategory[category] = CGPoint(x: center.x + cos(angle) * radiusX,
-                                                     y: center.y + sin(angle) * radiusY)
-            }
+            let present = Set(concepts.map(\.category))
+            let ordered = clusterOrder.filter(present.contains)
+            let categories = ordered + present.subtracting(ordered).sorted()
+            anchorByCategory = Self.islandAnchors(categories, in: size)
             clusterLabels = anchorByCategory.map { ($0.key, $0.value) }
         } else {
             clusterLabels = []
@@ -203,7 +202,34 @@ final class GraphSimulation {
         edges = byPair.values.sorted { ($0.a, $0.b) < ($1.a, $1.b) }
         settledFrames = 0
         framesSinceConfigure = 0
+        // The size this layout was made for. Left at zero, the first `step`
+        // took the card as having grown from nothing and moved every dot by
+        // half the card — down and right, where the edge clamp stacked them.
+        lastSize = size
         priorityCache = []      // node set / radii changed — rebuild draw order
+    }
+
+    /// Island centres on a grid shaped to the card, filled row by row in the
+    /// order given, so the map reads top-left to bottom-right in Pack order.
+    /// A short last row is centred.
+    static func islandAnchors(_ clusters: [String], in size: CGSize) -> [String: CGPoint] {
+        guard !clusters.isEmpty, size.width > 0, size.height > 0 else { return [:] }
+        // Inset, so an outer island's dots and the name above them have room
+        // before the edge.
+        let area = CGRect(origin: .zero, size: size).insetBy(dx: size.width * 0.04, dy: size.height * 0.05)
+        let n = clusters.count
+        let cols = max(1, min(n, Int((Double(n) * area.width / area.height).squareRoot().rounded(.up))))
+        let rows = Int((Double(n) / Double(cols)).rounded(.up))
+        let cellW = area.width / CGFloat(cols), cellH = area.height / CGFloat(rows)
+        var result: [String: CGPoint] = [:]
+        for (i, name) in clusters.enumerated() {
+            let row = i / cols, col = i % cols
+            let inRow = min(cols, n - row * cols)
+            let indent = CGFloat(cols - inRow) * cellW / 2
+            result[name] = CGPoint(x: area.minX + indent + (CGFloat(col) + 0.5) * cellW,
+                                   y: area.minY + (CGFloat(row) + 0.5) * cellH)
+        }
+        return result
     }
 
     /// Nodes in label-draw priority (frontier first, then biggest mastery),
@@ -247,15 +273,16 @@ final class GraphSimulation {
     /// One physics tick: node repulsion + spring attraction on edges +
     /// centering force, with damping. Goes idle once motion dies down.
     func step(in size: CGSize) {
-        // The view may configure before the canvas reaches its final size;
-        // shift the whole net to the new center and wake the simulation.
-        if abs(size.width - lastSize.width) > 1 || abs(size.height - lastSize.height) > 1 {
-            let dx = (size.width - lastSize.width) / 2
-            let dy = (size.height - lastSize.height) / 2
-            for i in nodes.indices {
-                nodes[i].position.x += dx
-                nodes[i].position.y += dy
-            }
+        // The view may configure before the canvas reaches its final size.
+        // Scale the net to the new size — dots, island centres and names
+        // together, so the islands are still where their dots are pulled.
+        if lastSize.width > 0, lastSize.height > 0,
+           abs(size.width - lastSize.width) > 1 || abs(size.height - lastSize.height) > 1 {
+            let sx = size.width / lastSize.width, sy = size.height / lastSize.height
+            func scaled(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * sx, y: p.y * sy) }
+            for i in nodes.indices { nodes[i].position = scaled(nodes[i].position) }
+            anchors = anchors.mapValues(scaled)
+            clusterLabels = clusterLabels.map { ($0.name, scaled($0.position)) }
             lastSize = size
             settledFrames = 0
             framesSinceConfigure = 0
@@ -275,6 +302,14 @@ final class GraphSimulation {
             let pull: CGFloat = anchors[i] != nil ? 0.05 : 0.015
             forces[i].dx += (home.x - nodes[i].position.x) * pull
             forces[i].dy += (home.y - nodes[i].position.y) * pull
+            // A soft wall inside the hard clamp: dots near the edge are eased
+            // back in rather than left pressed against it in a row.
+            let wall: CGFloat = 40
+            let p = nodes[i].position
+            if p.x < wall { forces[i].dx += (wall - p.x) * 0.6 }
+            if p.x > size.width - wall { forces[i].dx -= (p.x - size.width + wall) * 0.6 }
+            if p.y < wall { forces[i].dy += (wall - p.y) * 0.6 }
+            if p.y > size.height - wall { forces[i].dy -= (p.y - size.height + wall) * 0.6 }
             for j in nodes.indices where j > i {
                 var dx = nodes[i].position.x - nodes[j].position.x
                 var dy = nodes[i].position.y - nodes[j].position.y
@@ -599,7 +634,13 @@ struct ForceGraphView: View {
     var frontier: Set<String> = []        // dashed "ready to learn" rings
     var recent: Set<String> = []          // pulsing glow: dots added by recent reading
     var clusterAnchored = false           // archipelago layout for the full map
+    var clusterOrder: [String] = []       // island order: the Pack's Clusters
+    /// The tapped dot. Its connections light up and everything else fades, so
+    /// the lines read only when there is a question they answer.
+    var selected: String? = nil
     var onSelect: (String) -> Void
+    /// A tap on empty map, which lets the selection go.
+    var onDeselect: (() -> Void)? = nil
 
     /// Drives both halves of #66: it picks the still `Canvas` over the
     /// `TimelineView`, and it holds the ripple at a fixed phase.
@@ -613,6 +654,9 @@ struct ForceGraphView: View {
     @State private var baseScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var baseOffset: CGSize = .zero
+    /// Where the map sat before `reveal` panned a tapped dot into view, so
+    /// letting the dot go puts the map back.
+    @State private var offsetBeforeReveal: CGSize?
 
     private func nodeColor(_ state: Concept.MasteryState) -> Color {
         switch state {
@@ -737,7 +781,20 @@ struct ForceGraphView: View {
         let visible = GraphLabelLayout.visibleRegion(size: size, scale: scale,
                                                      offset: offset, margin: 4 / s)
 
+        // The tapped dot and its neighbours. Nil with nothing tapped, when
+        // every line is drawn faint and every dot full.
+        let selectedIndex = selected.flatMap { name in sim.nodes.firstIndex { $0.name == name } }
+        let focus: Set<Int>? = selectedIndex.map { i in
+            Set(sim.edges.flatMap { $0.a == i ? [$0.b] : $0.b == i ? [$0.a] : [] }).union([i])
+        }
+
         for edge in sim.edges {
+            let touches = selectedIndex.map { edge.a == $0 || edge.b == $0 }
+            let alpha: Double = switch touches {
+            case nil: 0.45
+            case true?: 1
+            case false?: 0.07
+            }
             let from = sim.nodes[edge.a].position
             let to = sim.nodes[edge.b].position
             var path = Path()
@@ -746,9 +803,9 @@ struct ForceGraphView: View {
             // Dash and arrowhead are shape cues, so the three kinds
             // stay apart in dark mode and in greyscale, not only by
             // hue.
-            ctx.stroke(path, with: .color(Self.edgeColor(edge.kind)),
+            ctx.stroke(path, with: .color(Self.edgeColor(edge.kind).opacity(alpha)),
                        style: StrokeStyle(
-                           lineWidth: edge.width / s,
+                           lineWidth: edge.width * (touches == true ? 1.6 : 1) / s,
                            dash: edge.kind == .semantic ? [5 / s, 4 / s] : []))
             if edge.directed {
                 // Arrowhead just outside the target node's radius.
@@ -763,7 +820,7 @@ struct ForceGraphView: View {
                 arrow.addLine(to: CGPoint(x: tip.x - cos(angle + 0.45) * 7 / s,
                                           y: tip.y - sin(angle + 0.45) * 7 / s))
                 arrow.closeSubpath()
-                ctx.fill(arrow, with: .color(Theme.graphArrow))
+                ctx.fill(arrow, with: .color(Theme.graphArrow.opacity(alpha)))
             }
         }
         // Island names, drawn after the edges and before the dots.
@@ -774,7 +831,9 @@ struct ForceGraphView: View {
         // an ordinary map (#78). The names are what make the archipelago
         // readable, so they now sit above the lines and still below the dots,
         // which keeps them a watermark rather than making them chrome.
-        let headings = sim.clusterHeadings()
+        // An island panned well off the top keeps its name off too: pinning
+        // every such name to the top edge stacked them on one another.
+        let headings = sim.clusterHeadings().filter { $0.position.y > visible.minY - 24 / s }
         var headingRects = headings.map { label -> CGRect in
             let measured = sim.labelSize(for: label.name, kind: .island) { _ in
                 ctx.resolve(Text(label.name.uppercased())
@@ -800,12 +859,18 @@ struct ForceGraphView: View {
             )
         }
 
-        for node in sim.nodes {
+        for (index, node) in sim.nodes.enumerated() {
             let radius = node.radius / s
             let rect = CGRect(x: node.position.x - radius,
                               y: node.position.y - radius,
                               width: radius * 2, height: radius * 2)
+            var ctx = ctx
+            if let focus, !focus.contains(index) { ctx.opacity = 0.25 }
             ctx.fill(Path(ellipseIn: rect), with: .color(nodeColor(node.state)))
+            if index == selectedIndex {
+                ctx.stroke(Path(ellipseIn: rect.insetBy(dx: -4 / s, dy: -4 / s)),
+                           with: .color(Theme.textPrimary), lineWidth: 2 / s)
+            }
             if frontier.contains(node.name) {
                 let ring = rect.insetBy(dx: -5 / s, dy: -5 / s)
                 ctx.stroke(Path(ellipseIn: ring),
@@ -849,10 +914,16 @@ struct ForceGraphView: View {
         // that follows — which is how "FOUNDATIONS" ended up with "Probability
         // & Statistics" written through it.
         var occupied: [CGRect] = headingRects
+        // Names on what matters to the reader: dots they have lit and dots
+        // ready to learn — or, with a dot tapped, that dot and its neighbours,
+        // the tapped one first. Zoomed in, everything is eligible.
         let byPriority = sim.labelPriority(frontier: frontier)
-        for index in byPriority {
+        let order = selectedIndex.map { first in [first] + byPriority.filter { $0 != first } } ?? byPriority
+        for index in order {
             let node = sim.nodes[index]
-            guard node.radius > 9 || frontier.contains(node.name) || scale > 1.8 else { continue }
+            let eligible = focus.map { $0.contains(index) }
+                ?? (node.state != .new || frontier.contains(node.name) || scale > 1.8)
+            guard eligible else { continue }
             let radius = node.radius / s
             // Measured, not estimated. The old width was
             // `name.count * 11 * 0.62` — a monospace guess at a proportional
@@ -891,7 +962,11 @@ struct ForceGraphView: View {
                     x: (location.x - offset.width - center.x * (1 - scale)) / scale,
                     y: (location.y - offset.height - center.y * (1 - scale)) / scale
                 )
-                if let node = sim.node(at: world, zoom: scale) { onSelect(node.name) }
+                if let node = sim.node(at: world, zoom: scale) {
+                    onSelect(node.name)
+                } else {
+                    onDeselect?()
+                }
             }
             .gesture(
                 DragGesture()
@@ -910,6 +985,7 @@ struct ForceGraphView: View {
             .onChange(of: concepts.count) { rebuild(in: geo.size) }
             .onChange(of: edgeSignature) { rebuild(in: geo.size) }
             .onChange(of: masterySignature) { rebuild(in: geo.size) }
+            .onChange(of: selected) { _, name in reveal(name, in: geo.size) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Knowledge map")
@@ -930,11 +1006,34 @@ struct ForceGraphView: View {
     /// turned "hold the map still" into "hitch the map" — the opposite of what
     /// a reader turns Reduce Motion on for. Out here it happens once, off the
     /// draw path, and the generation bump then schedules the single redraw.
+    /// Pans a tapped dot into the top of the map when it would sit under the
+    /// panel that slides up over the bottom half, or off the card.
+    private func reveal(_ name: String?, in size: CGSize) {
+        guard let name else {
+            if let previous = offsetBeforeReveal {
+                offset = previous
+                baseOffset = previous
+                offsetBeforeReveal = nil
+            }
+            return
+        }
+        guard let node = sim.nodes.first(where: { $0.name == name }) else { return }
+        let x = node.position.x * scale + offset.width + size.width / 2 * (1 - scale)
+        let y = node.position.y * scale + offset.height + size.height / 2 * (1 - scale)
+        var target = offset
+        if y > size.height * 0.5 || y < 0 { target.height += size.height * 0.28 - y }
+        if x < 0 || x > size.width { target.width += size.width / 2 - x }
+        guard target != offset else { return }
+        if offsetBeforeReveal == nil { offsetBeforeReveal = offset }
+        offset = target
+        baseOffset = target
+    }
+
     private func rebuild(in size: CGSize) {
         sim.configure(concepts: concepts, links: links,
                       semanticLinks: semanticLinks,
                       dependencies: dependencies,
-                      clusterAnchored: clusterAnchored, in: size)
+                      clusterAnchored: clusterAnchored, clusterOrder: clusterOrder, in: size)
         if reduceMotion { sim.settle(in: size) }
         graphGeneration += 1
     }
