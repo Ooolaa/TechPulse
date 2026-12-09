@@ -13,6 +13,7 @@ struct ArticleView: View {
     @State private var explaining: String?
     @State private var explainFailed: String?
     @State private var readingOriginal = false
+    @State private var readNext: KnowledgePathEngine.ReadNext?
     @AppStorage("articleTextSize") private var textSize = "Medium"
 
     private var bodyFontSize: CGFloat {
@@ -45,6 +46,13 @@ struct ArticleView: View {
             }
             .onAppear {
                 KnowledgeEngine.recordRead(article, context: modelContext)
+                // After the read is recorded, so the Frontier already counts
+                // what this article just lit.
+                readNext = KnowledgePathEngine.readNext(
+                    after: article,
+                    concepts: (try? modelContext.fetch(FetchDescriptor<Concept>())) ?? [],
+                    dependencies: (try? modelContext.fetch(FetchDescriptor<ConceptDependency>())) ?? [],
+                    articles: (try? modelContext.fetch(FetchDescriptor<Article>())) ?? [])
             }
             .task {
                 guard FullTextService.needsFullText(article) else { return }
@@ -184,6 +192,11 @@ struct ArticleView: View {
                     snippetFooter
                         .padding(.top, 18)
                 }
+
+                if let readNext {
+                    readNextCard(readNext)
+                        .padding(.top, 28)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
@@ -225,6 +238,39 @@ struct ArticleView: View {
             in: RoundedRectangle(cornerRadius: 16)
         )
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.learningBorder, lineWidth: 1))
+    }
+
+    /// The one article to read after this one (`KnowledgePathEngine.readNext`).
+    private func readNextCard(_ next: KnowledgePathEngine.ReadNext) -> some View {
+        let shared = next.shared.prefix(2).joined(separator: ", ")
+        let reason = switch (next.teaches, shared.isEmpty) {
+        case (let teaches?, true): "Introduces \(teaches)"
+        case (let teaches?, false): "Introduces \(teaches) · builds on \(shared)"
+        case (nil, _): "More on \(shared)"
+        }
+        return NavigationLink(value: next.article) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Read next")
+                    .scaledFont(11.5, weight: .bold)
+                    .kerning(0.5)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.stateLearningText)
+                Text(next.article.title)
+                    .scaledFont(15, weight: .bold)
+                    .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.leading)
+                Text(reason)
+                    .scaledFont(12.5)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.background, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.cardBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("readNextCard")
     }
 
     /// "Before you read" glossary: each keyword with its one-line definition,
