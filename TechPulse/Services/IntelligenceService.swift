@@ -45,6 +45,14 @@ struct ReadingAnswer {
     var passages: [Int]
 }
 
+@Generable
+struct MapInsightText {
+    @Guide(description: "Two short sentences linking the concept to ones the reader already knows, by name")
+    var connection: String
+    @Guide(description: "One sentence per suggested topic, in the order given, saying why it is worth learning next")
+    var reasons: [String]
+}
+
 // MARK: - Service
 
 /// On-device analysis: summarize + extract concepts via Foundation Models,
@@ -177,6 +185,22 @@ enum IntelligenceService {
               !response.content.answer.isEmpty
         else { return nil }
         return (response.content.answer, ReadingSearch.cited(response.content.passages, of: hits))
+    }
+
+    /// The full map's word on a tapped dot (`MapInsight`): how it connects to
+    /// what the reader knows, and why each suggestion is there. On-device only
+    /// — what the reader knows and has read stays on the phone. Nil with no
+    /// model; the map then shows the suggestions with `fallbackReason`.
+    static func mapInsight(for concept: Concept, known: [Concept], articles: [String],
+                           suggestions: [MapInsight.Suggestion]) async -> MapInsightText? {
+        guard isModelAvailable else { return nil }
+        let session = LanguageModelSession(instructions: MapInsight.instructions)
+        let prompt = MapInsight.prompt(for: concept, known: known, articles: articles,
+                                       suggestions: suggestions)
+        guard let response = try? await session.respond(to: prompt, generating: MapInsightText.self),
+              !response.content.connection.isEmpty
+        else { return nil }
+        return response.content
     }
 
     static func define(term: String, excerpt: String,

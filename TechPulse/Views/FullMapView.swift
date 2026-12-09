@@ -20,6 +20,10 @@ struct FullMapView: View {
     /// than assumed, because both grew with Dynamic Type in #67 and a constant
     /// would under-reserve at exactly the settings where reserving matters.
     @State private var overlayHeight: CGFloat = 0
+    /// What the model wrote about each dot tapped this visit, by name. Not
+    /// stored: it describes the map as it is now, which reading changes.
+    @State private var written: [String: MapInsightText] = [:]
+    @State private var writing: String?
 
     private var frontierNames: Set<String> {
         KnowledgePathEngine.frontier(concepts: concepts, dependencies: dependencies)
@@ -86,6 +90,109 @@ struct FullMapView: View {
         .sheet(item: $detailConcept) { concept in
             ConceptSheetView(concept: concept)
         }
+        .task(id: selectedConcept?.name) {
+            guard let concept = selectedConcept, written[concept.name] == nil,
+                  IntelligenceService.isModelAvailable else { return }
+            writing = concept.name
+            let known = MapInsight.known(around: concept, concepts: concepts,
+                                         dependencies: dependencies,
+                                         coread: links, semantic: semanticLinks)
+            let articles = concept.articles.filter(\.isRead).prefix(2).map(\.title)
+            if let text = await IntelligenceService.mapInsight(
+                for: concept, known: known, articles: Array(articles),
+                suggestions: suggestions(for: concept)) {
+                written[concept.name] = text
+            }
+            if writing == concept.name { writing = nil }
+        }
+    }
+
+    private func suggestions(for concept: Concept) -> [MapInsight.Suggestion] {
+        MapInsight.suggestions(for: concept, concepts: concepts,
+                               dependencies: dependencies, semanticLinks: semanticLinks)
+    }
+
+    /// The model's reason when it has written one for this slot, else the
+    /// one the edge itself gives.
+    private func reason(_ index: Int, _ suggestion: MapInsight.Suggestion,
+                        about concept: Concept) -> String {
+        if let reasons = written[concept.name]?.reasons, reasons.indices.contains(index),
+           !reasons[index].isEmpty {
+            return reasons[index]
+        }
+        return MapInsight.fallbackReason(suggestion, about: concept.name)
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .scaledFont(10.5, weight: .bold)
+            .foregroundStyle(Theme.textTertiary)
+            .textCase(.uppercase)
+            .kerning(0.5)
+            .padding(.top, 4)
+    }
+
+    private func kindBadge(_ kind: MapInsight.Kind) -> some View {
+        Text(kind == .foundation ? "Foundation" : "Goes further")
+            .scaledFont(10, weight: .bold)
+            .foregroundStyle(kind == .foundation ? Theme.textSecondary : Theme.stateLearningText)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(kind == .foundation ? Theme.newTint : Theme.learningTint, in: Capsule())
+    }
+
+    /// How the dot connects to what the reader knows, and what to learn next
+    /// with the reason for each: underneath it (a foundation) or past it.
+    @ViewBuilder private func insight(_ concept: Concept) -> some View {
+        if IntelligenceService.isModelAvailable {
+            sectionLabel("How it connects · written on this phone")
+            if let connection = written[concept.name]?.connection {
+                Text(connection)
+                    .scaledFont(12.5)
+                    .foregroundStyle(Theme.textStrong)
+                    .lineSpacing(3)
+                    .lineLimit(4)
+            } else if writing == concept.name {
+                HStack(spacing: 7) {
+                    ProgressView().controlSize(.small)
+                    Text("Connecting it to what you know…")
+                        .scaledFont(12)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+        let next = suggestions(for: concept)
+        if !next.isEmpty {
+            sectionLabel("Next, and why")
+            ForEach(Array(next.enumerated()), id: \.element.concept.name) { index, suggestion in
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { selectedConcept = suggestion.concept }
+                } label: {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(suggestion.concept.name)
+                                    .scaledFont(12.5, weight: .bold)
+                                    .foregroundStyle(Theme.textPrimary)
+                                kindBadge(suggestion.kind)
+                            }
+                            Text(reason(index, suggestion, about: concept))
+                                .scaledFont(12)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .badgeGlyph(10, weight: .semibold)
+                            .foregroundStyle(Theme.textTertiary)
+                            .padding(.top, 3)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("mapSuggestion")
+            }
+        }
     }
 
     /// Tap a dot → brief review of what the keyword means, right under the map.
@@ -118,6 +225,7 @@ struct FullMapView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(3)
                     .lineLimit(2)
+                insight(concept)
                 Button { detailConcept = concept } label: {
                     Text("Details ›")
                         .scaledFont(12.5, weight: .bold)

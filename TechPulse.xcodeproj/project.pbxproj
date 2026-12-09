@@ -65,6 +65,7 @@
 		5CFCE9E2620A771B439CA427 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805E262401FAC71EF8B36A16 /* OnboardingView.swift */; };
 		5D2AB3B810A533F46FD7FC10 /* FeedDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B3FE84621BD2A4912E11F89 /* FeedDiscovery.swift */; };
 		5E2F3977B85CAEB7BB2DD2BC /* PackGenerateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BBFC873B58AADD3861847D4 /* PackGenerateView.swift */; };
+		605D379D4B9C77AECEFABBEF /* MapInsight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E345CFDFAD313B1C193B7EC /* MapInsight.swift */; };
 		60721E7B574B899900CD070B /* SourceAcquisitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32A3A353D742382C897F7398 /* SourceAcquisitionTests.swift */; };
 		6AB8436080975FE2867EBB47 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B07EE9C61977870716F7F9E /* Theme.swift */; };
 		6B9A63F8237C5E4E92186141 /* HostPacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93BB72761016BAEAF5C1A582 /* HostPacing.swift */; };
@@ -75,6 +76,7 @@
 		76300C799239920856F4869D /* IntelligenceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB39432F3B7A188E92A963D0 /* IntelligenceService.swift */; };
 		787B5A057456E5A8138E7E57 /* ProgressTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B5DEA33C7F76331B8669A39 /* ProgressTabView.swift */; };
 		7B67654466C221D28BE47D9B /* QuizEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0B5916628B4441F136B85D0 /* QuizEngine.swift */; };
+		7C60C7E4D719CFCBF299CD40 /* MapInsightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C275BB58F204E2970AD6DC8F /* MapInsightTests.swift */; };
 		7E1DE886D3E922A2833B337D /* ExplainRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C498DF1085B94C48F76A4F0 /* ExplainRoute.swift */; };
 		7E3608ADC4A03150F1E85B03 /* AccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48740EB5E32FA6F7383BAEA9 /* AccessibilityTests.swift */; };
 		7E39B00F888424CFF59C19D9 /* HabitEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73FEFD3493ED4C1DAEF0BA1F /* HabitEngineTests.swift */; };
@@ -199,6 +201,7 @@
 		19D7C25C10E54F394B4797A2 /* LaunchCharacterizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchCharacterizationTests.swift; sourceTree = "<group>"; };
 		1AAFF93AE35FA419DAADC8FA /* PackSourceOffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackSourceOffer.swift; sourceTree = "<group>"; };
 		1BC5918EC41E2DC2BE2E6884 /* QuizView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizView.swift; sourceTree = "<group>"; };
+		1E345CFDFAD313B1C193B7EC /* MapInsight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapInsight.swift; sourceTree = "<group>"; };
 		1E6FDD7B01671BF35FD36770 /* WidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotTests.swift; sourceTree = "<group>"; };
 		2015A82A0B6F08CC61ADBD74 /* AnthropicClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnthropicClient.swift; sourceTree = "<group>"; };
 		2166D44447F7648C738B4272 /* InstalledPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledPack.swift; sourceTree = "<group>"; };
@@ -284,6 +287,7 @@
 		BD1DAA70ADF0D37270B455AB /* UITestLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestLaunchTests.swift; sourceTree = "<group>"; };
 		BE98F95BE8E843030A92D371 /* RSSParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSParser.swift; sourceTree = "<group>"; };
 		BECB04F99A18ECBBB5965356 /* ConceptIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptIndex.swift; sourceTree = "<group>"; };
+		C275BB58F204E2970AD6DC8F /* MapInsightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapInsightTests.swift; sourceTree = "<group>"; };
 		C32EFFFD2EAC8861B46F4B5A /* UITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestSupport.swift; sourceTree = "<group>"; };
 		C4F10364098E372489FBE22C /* TechPulseUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TechPulseUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C8A2065B7BBA8ED32EDE997E /* PackSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackSelectionTests.swift; sourceTree = "<group>"; };
@@ -430,6 +434,7 @@
 				65E7E29ED174FA263DEDB606 /* KnowledgePathTests.swift */,
 				19D7C25C10E54F394B4797A2 /* LaunchCharacterizationTests.swift */,
 				30BF4B81619B7930D334EA1C /* MainActorStall.swift */,
+				C275BB58F204E2970AD6DC8F /* MapInsightTests.swift */,
 				D3F5B75A7ECF11A31C852D5D /* MapScopeTests.swift */,
 				AFB3067B5FC2DD196B32C530 /* PackDraftTests.swift */,
 				FC06445AEC3AEA0A988E1A48 /* PackDrivenPathTests.swift */,
@@ -491,6 +496,7 @@
 				08E8BD604C887656AAA37119 /* HabitEngine.swift */,
 				93BB72761016BAEAF5C1A582 /* HostPacing.swift */,
 				70AADD573C9318309E7850C1 /* KnowledgePathEngine.swift */,
+				1E345CFDFAD313B1C193B7EC /* MapInsight.swift */,
 				FDCEE9011234A81BED236CE6 /* PackDraft.swift */,
 				513C88D78DD9532247B12929 /* PackFile.swift */,
 				937CF424E42196E0F2123D34 /* ReadingReminder.swift */,
@@ -741,6 +747,7 @@
 				13C837292A832847D26998B4 /* KnowledgePathTests.swift in Sources */,
 				14363ABE14CE7B1A96651C0B /* LaunchCharacterizationTests.swift in Sources */,
 				4903CE75CCD4D0017ED9BE27 /* MainActorStall.swift in Sources */,
+				7C60C7E4D719CFCBF299CD40 /* MapInsightTests.swift in Sources */,
 				FA0240894E08ED33137EFC48 /* MapScopeTests.swift in Sources */,
 				F44433A44EC623ABA83DAD36 /* PackDraftTests.swift in Sources */,
 				117C1701890EA77A9FFF1E2B /* PackDrivenPathTests.swift in Sources */,
@@ -811,6 +818,7 @@
 				224ED54EE33733C483A7914F /* KnowledgePack.swift in Sources */,
 				34D86C2D7163117B561E9577 /* KnowledgePathEngine.swift in Sources */,
 				F4DF1AAEFC78C1B0B1F1193A /* LearningEvent.swift in Sources */,
+				605D379D4B9C77AECEFABBEF /* MapInsight.swift in Sources */,
 				5CFCE9E2620A771B439CA427 /* OnboardingView.swift in Sources */,
 				E13D418E1429D758D6B1FB0F /* PackDraft.swift in Sources */,
 				84B1B1A8952DF8078D24E1CA /* PackFile.swift in Sources */,
