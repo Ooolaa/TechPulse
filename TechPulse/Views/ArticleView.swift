@@ -3,7 +3,8 @@ import SwiftData
 import WebKit
 
 /// Article detail, per mockup 1b: source/date caps, title,
-/// on-device summary card (M3), concept chips (M3), body text.
+/// on-device summary card (M3), concept chips (M3), body text — or, with
+/// Easy on, a story of the core idea and the body in plain words.
 struct ArticleView: View {
     @Bindable var article: Article
     @Environment(\.modelContext) private var modelContext
@@ -13,6 +14,10 @@ struct ArticleView: View {
     @State private var explaining: String?
     @State private var explainFailed: String?
     @State private var readingOriginal = false
+    @State private var easyMode = false
+    @State private var writingStory = false
+    @State private var retelling: String?
+    @State private var retellingHasGaps = false
     @AppStorage("articleTextSize") private var textSize = "Medium"
 
     private var bodyFontSize: CGFloat {
@@ -47,10 +52,27 @@ struct ArticleView: View {
                 KnowledgeEngine.recordRead(article, context: modelContext)
             }
             .task {
-                guard FullTextService.needsFullText(article) else { return }
-                fetchingFullText = true
-                await FullTextService.fetchIfNeeded(article, context: modelContext)
-                fetchingFullText = false
+                if FullTextService.needsFullText(article) {
+                    fetchingFullText = true
+                    await FullTextService.fetchIfNeeded(article, context: modelContext)
+                    fetchingFullText = false
+                }
+                // After the fetch, so the story is of the full text. In the
+                // background, so it is usually there by the time Easy is tapped.
+                if article.easyStory == nil, RetellingService.isOffered(for: article) {
+                    writingStory = true
+                    await RetellingService.writeStory(for: article, context: modelContext)
+                    writingStory = false
+                }
+            }
+            .task(id: easyMode) {
+                guard easyMode, article.easyBody == nil else { return }
+                retelling = nil
+                retellingHasGaps = false
+                let kept = await RetellingService.retell(article, context: modelContext) {
+                    retelling = $0
+                }
+                if !kept, !Task.isCancelled { retellingHasGaps = true }
             }
             .sheet(item: $selectedConcept) { concept in
                 ConceptSheetView(concept: concept)
@@ -150,6 +172,11 @@ struct ArticleView: View {
                     .textSelection(.enabled)
                     .padding(.top, 8)
 
+                if !fetchingFullText, RetellingService.isOffered(for: article) {
+                    easySwitch
+                        .padding(.top, 14)
+                }
+
                 // Know the keywords BEFORE reading — primer with definitions.
                 if !article.concepts.isEmpty {
                     conceptPrimer
@@ -158,24 +185,37 @@ struct ArticleView: View {
 
                 // Only a model's summary earns the card: the extractive one is
                 // the body's own opening lines, which start right below it.
-                if let summary = article.summary, !summary.isEmpty, article.summaryIsModelWritten {
-                    summaryCard(summary)
+                if easyMode {
+                    // The story takes the summary's place in Easy.
+                    if let story = article.easyStory {
+                        modelCard("The idea, as a story", icon: "book.pages") { cardText(story) }
+                            .padding(.top, 14)
+                    } else if writingStory {
+                        modelCard("The idea, as a story", icon: "book.pages") {
+                            progressLine("Writing a story about the core idea…")
+                        }
                         .padding(.top, 14)
+                    }
+                } else if let summary = article.summary, !summary.isEmpty, article.summaryIsModelWritten {
+                    modelCard("Summary · generated on-device", icon: "smallcircle.filled.circle") {
+                        cardText(summary)
+                    }
+                    .padding(.top, 14)
                 }
 
                 if fetchingFullText {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("Fetching the full article from \(article.sourceName)…")
-                            .scaledFont(12.5)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    .padding(.top, 16)
+                    progressLine("Fetching the full article from \(article.sourceName)…")
+                        .padding(.top, 16)
                 }
 
-                SelectableText(text: article.content.strippingHTML, fontSize: bodyFontSize,
-                               onExplain: explain)
-                    .padding(.top, 20)
+                if easyMode {
+                    easyBody
+                        .padding(.top, 20)
+                } else {
+                    SelectableText(text: article.content.strippingHTML, fontSize: bodyFontSize,
+                                   onExplain: explain)
+                        .padding(.top, 20)
+                }
 
                 // Only after a fetch attempt still leaves us short.
                 if !fetchingFullText,
@@ -197,24 +237,23 @@ struct ArticleView: View {
         }
     }
 
-    private func summaryCard(_ summary: String) -> some View {
+    /// A card for text a model wrote: the summary (shown only when a model
+    /// wrote it, #86 — the extractive one is the opening sentences, which the
+    /// body repeats) or, in Easy, the story.
+    private func modelCard<Content: View>(_ title: String, icon: String,
+                                          @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Shown only for a model-written summary (#86): the extractive one
-            // is the article's opening sentences, which the body repeats.
             HStack(spacing: 7) {
-                Image(systemName: "smallcircle.filled.circle")
+                Image(systemName: icon)
                     .scaledFont(12)
-                Text("Summary · generated on-device")
+                Text(title)
                     .kerning(0.5)
             }
             .scaledFont(11.5, weight: .bold)
             .foregroundStyle(Theme.stateLearningText)
             .textCase(.uppercase)
 
-            Text(summary)
-                .scaledFont(13.5)
-                .foregroundStyle(Theme.textStrong)
-                .lineSpacing(5)
+            content()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -225,6 +264,71 @@ struct ArticleView: View {
             in: RoundedRectangle(cornerRadius: 16)
         )
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.learningBorder, lineWidth: 1))
+    }
+
+    private func cardText(_ text: String) -> some View {
+        Text(text)
+            .scaledFont(13.5)
+            .foregroundStyle(Theme.textStrong)
+            .lineSpacing(5)
+    }
+
+    private func progressLine(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(text)
+                .scaledFont(12.5)
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    // MARK: Easy
+
+    private var easySwitch: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Reading mode", selection: $easyMode) {
+                Text("Original").tag(false)
+                Text("Easy").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("easySwitch")
+            if easyMode {
+                Text("Retold on this phone by a model")
+                    .scaledFont(11.5)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+
+    /// The body in plain words. Bold glossary terms open their Concept sheet;
+    /// `EasyRetelling.attributed` has already dropped every other link.
+    @ViewBuilder private var easyBody: some View {
+        let text = article.easyBody ?? retelling ?? ""
+        let names = EasyRetelling.glossary(for: article.concepts).map(\.name)
+        VStack(alignment: .leading, spacing: 14) {
+            if text.isEmpty {
+                progressLine("Retelling in plain words…")
+            } else {
+                Text(EasyRetelling.attributed(text, linking: names))
+                    .scaledFont(bodyFontSize)
+                    .foregroundStyle(Theme.textBody)
+                    .lineSpacing(6)
+                    .tint(Theme.stateLearningText)
+                    .environment(\.openURL, OpenURLAction { url in
+                        if let name = EasyRetelling.conceptName(in: url) {
+                            selectedConcept = article.concepts.first { $0.name == name }
+                        }
+                        return .handled
+                    })
+                if retellingHasGaps {
+                    Text("Some parts couldn't be retold and are shown as written.")
+                        .scaledFont(12)
+                        .foregroundStyle(Theme.textTertiary)
+                } else if article.easyBody == nil {
+                    progressLine("Still retelling…")
+                }
+            }
+        }
     }
 
     /// "Before you read" glossary: each keyword with its one-line definition,

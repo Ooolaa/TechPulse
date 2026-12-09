@@ -34,6 +34,8 @@ enum FullTextService {
             article.content = text
             // Snippet-based summary/concepts are stale — regenerate from real text.
             article.summary = nil
+            article.easyStory = nil
+            article.easyBody = nil
             await IntelligenceService.reanalyze(article, context: context)
         }
         try? context.save()
