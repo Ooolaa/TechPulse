@@ -20,6 +20,11 @@ final class Article {
     /// summary mislabelled as extractive costs nothing, and a model claim we
     /// cannot substantiate is the thing being fixed.
     var summaryIsModelWritten: Bool = false
+    /// The Easy version, kept once written: the on-device model takes
+    /// seconds a part, too long to repeat on every open. Cleared when the full
+    /// text replaces a feed snippet. Nil on rows from before this existed.
+    var easyStory: String?
+    var easyBody: String?
     var publishedAt: Date
     var sourceName: String
     var link: String?            // original URL, for opening in the browser
