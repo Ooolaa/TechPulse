@@ -234,10 +234,14 @@ final class TechPulseUITests: XCTestCase {
         // only way to know they are is to look at both themes. The strokes are
         // drawn in a Canvas over Theme.card, which is exactly the combination
         // that shipped a dark-mode readability bug on Settings once.
+        // The key lives behind (i), so the dots have the whole card.
+        journey.tap(app.buttons["mapLegendButton"].firstMatch, "map key button")
         for key in ["Learn first", "Related", "Read together"] {
             journey.waitFor(app.staticTexts[key].firstMatch,
                             "map legend has no key for “\(key)” — the edge kinds are unexplained")
         }
+        journey.snap("5c0-full-map-key")
+        app.tap()    // a popover closes on a tap outside it
         XCUIDevice.shared.appearance = .light
         journey.settle("the map to redraw in light mode", timeout: 3)
         journey.snap("5c1-full-map-light")
