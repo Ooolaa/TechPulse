@@ -12,8 +12,11 @@ environment it is standing in.
 
 ```bash
 xcodebuild test -scheme TechPulseUnitTests \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
+
+Xcode 27.2 ships no iPhone 17 Pro simulator; ask `xcodebuild -showdestinations`
+if the 18 Pro has moved on too.
 
 ## Reading the result — three traps
 
@@ -34,7 +37,40 @@ its reason lives in a child of `nodeType: "Failure Message"`. Note that a failin
 `Test Case` has children (`Arguments`, `Failure Message`), so a walk that only
 counts childless nodes reports zero failures on a red run.
 
-## The embedding failures are transient, not a floor
+## On iOS 27 the simulator cannot run the embedding cluster at all
+
+Measured 2026-12-09/10 with Xcode 27.2, the iPhone 18 Pro simulator on iOS
+27.2 and an iPhone 18 Pro on iOS 27.2.1.
+
+**The simulator never gets the sentence embedding.**
+`NLEmbedding.sentenceEmbedding(for: .english)` stays nil however many runs
+you give it. The word embedding loads, and the contextual embedding's assets
+download and then fail with *"Embedding model requires compilation"*. So **13
+cases** across the six suites below fail on every simulator run. A re-run
+does not clear them; the next section's "wait for the download" does not
+apply here. Run those suites on a device.
+
+**On a device, the first request of a launch comes back nil.** The next
+request, milliseconds later, works. `VectorStore` used to remember that first
+nil for the whole launch, which failed the same 13 on the phone and left the
+real app with no Semantic Links. Since `1d10eb0` it retries an empty load at
+once, and asks again a minute later if it is still empty. If the cluster
+fails on a device, that retry has stopped working. Treat it as a regression.
+
+The last device run on iOS 27: **619 tests, 1 failed, 2 skipped**. The failure was
+the timing flake below, which passed when run on its own. Things that only
+show up on a device with Apple Intelligence:
+
+- **Anything that assumes no model.** The phone writes summaries with the
+  real model. A test of the fallback path has to say so, as
+  `AnalysisEligibilityTests` does with `analyzePending(…, useModel: false)`.
+  Otherwise it tests the model.
+- **Main-actor timing tests are flaky under a full run.** "offering
+  candidates against a large map does not freeze the Feed" once measured a
+  0.49 s stall against its 0.25 s bar, then passed three times out of three
+  on its own. Re-run it alone before reporting it.
+
+## On iOS 26 the embedding failures were transient
 
 `SemanticLinker.embed` returns `nil` wherever `NLEmbedding` has no model. On a
 simulator whose embedding asset has not been downloaded yet, that takes out
@@ -72,8 +108,9 @@ genuine failures. If you see this cluster, the response is to **re-run**, and
 to check whether the whole cluster moves together. A failure that persists
 across runs once the embedding is warm is a real failure.
 
-The honest summary: an all-embedding failure cluster means the environment is
-cold; anything else means the code is broken.
+The honest summary for iOS 26: an all-embedding failure cluster meant the
+environment was cold; anything else meant the code was broken. On iOS 27, see
+the section above.
 
 The device run is the one that settles it. An A16 has no Apple Intelligence, so
 if the embedding worked there it was never about the hardware being capable —

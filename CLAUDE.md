@@ -14,9 +14,10 @@ Single-context — `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agen
 
 ### Test baseline
 
-What a green run looks like, how to read an `.xcresult`, and why a cluster of
-embedding failures means a cold simulator rather than a regression — it clears
-once `NLEmbedding`'s model downloads. See `docs/agents/test-baseline.md`.
+What a green run looks like, how to read an `.xcresult`, and what a cluster of
+embedding failures means. On an iOS 27 simulator the sentence embedding never
+arrives, so those 13 always fail there; on a device they must pass. See
+`docs/agents/test-baseline.md`.
 
 ### Agents and the dev loop
 
