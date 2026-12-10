@@ -27,13 +27,13 @@ struct AnalysisEligibilityTests {
         // text against a vocabulary that isn't there and attaches nothing, and
         // the summary it writes is what would retire the Article for good.
         UITestSupport.seedArticle(context: context)
-        await IntelligenceService.analyzePending(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
         #expect(try seeded(context).concepts.isEmpty, "nothing to match yet — the premise")
 
         // The Pack arrives. The Article names seven of its Concepts.
         try PackInstaller.install(try BuiltinPacks.aiEngineer(), origin: .builtin,
                                   context: context, vector: { _ in nil })
-        await IntelligenceService.analyzePending(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
 
         #expect(!(try seeded(context).concepts.isEmpty), """
             analysis attached no Concept to an Article that names seven of them, \
@@ -77,14 +77,14 @@ struct AnalysisEligibilityTests {
 
     @Test("a summary nothing wrote is not recorded as one a model wrote")
     func fallbackSummaryIsNotClaimedAsModelWritten() async throws {
-        // Neither the simulator nor an A16 device has the generation model, so
-        // this exercises the only path most readers ever get: `fallbackAnalysis`
+        // Pinned to the fallback, the only path the simulator and an A16
+        // device ever get, so a phone with the model tests it too: `fallbackAnalysis`
         // taking the article's leading sentences. The card reads
         // `summaryIsModelWritten` to decide what to say, so this flag being
         // wrong is the screen overstating what the app did.
         let context = try freshContext()
         UITestSupport.seedArticle(context: context)
-        await IntelligenceService.analyzePending(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
 
         let article = try seeded(context)
         #expect(article.summary?.isEmpty == false, "no summary to judge")
@@ -100,7 +100,7 @@ struct AnalysisEligibilityTests {
         // say so.
         let context = try freshContext()
         UITestSupport.seedArticle(context: context)
-        await IntelligenceService.analyzePending(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
 
         let article = try seeded(context)
         let summary = try #require(article.summary)

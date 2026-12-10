@@ -73,7 +73,10 @@ enum IntelligenceService {
 
     /// Analyze up to `limit` articles that have no summary yet, newest first.
     /// Batched so a large first sync doesn't monopolize launch or battery.
-    static func analyzePending(context: ModelContext, limit: Int = 8) async {
+    /// `useModel` is for tests that pin the fallback on a device that has the
+    /// model.
+    static func analyzePending(context: ModelContext, limit: Int = 8,
+                               useModel: Bool = isModelAvailable) async {
         var descriptor = FetchDescriptor<Article>(
             predicate: #Predicate { $0.summary == nil },
             sortBy: [SortDescriptor(\.publishedAt, order: .reverse)]
@@ -84,7 +87,7 @@ enum IntelligenceService {
         let vocabulary = ((try? context.fetch(FetchDescriptor<Concept>())) ?? [])
             .map { (name: $0.name, category: $0.category, definition: $0.conceptDefinition) }
         for article in pending {
-            let outcome = await analyze(article, vocabulary: vocabulary)
+            let outcome = await analyze(article, vocabulary: vocabulary, useModel: useModel)
             await apply(outcome, to: article, context: context)
             try? context.save()
         }
@@ -105,9 +108,10 @@ enum IntelligenceService {
     }
 
     private static func analyze(_ article: Article,
-                                vocabulary: [(name: String, category: String, definition: String)]) async -> AnalysisOutcome {
+                                vocabulary: [(name: String, category: String, definition: String)],
+                                useModel: Bool = isModelAvailable) async -> AnalysisOutcome {
         let body = String(article.content.strippingHTML.prefix(3000))
-        if isModelAvailable {
+        if useModel {
             let session = LanguageModelSession(
                 instructions: "You extract technical concepts from tech/AI news articles."
             )
