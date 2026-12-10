@@ -278,3 +278,46 @@ struct SemanticLinkerTests {
         return Set(names.map(find)).count
     }
 }
+
+/// The loader under `SemanticLinker.embed`. On iOS 27 the first request for
+/// the sentence embedding in a launch comes back nil and the next one, a few
+/// milliseconds later, works — measured on an iPhone 18 Pro. Remembering that
+/// first nil left a whole launch without Semantic Links.
+@Suite("Vector store loading")
+struct VectorStoreLoadingTests {
+
+    private final class Loads: @unchecked Sendable {
+        var results: [VectorStore.Embedder?]
+        var count = 0
+        init(_ results: [VectorStore.Embedder?]) { self.results = results }
+        func next() -> VectorStore.Embedder? {
+            count += 1
+            return results.isEmpty ? nil : results.removeFirst()
+        }
+    }
+
+    private let works: VectorStore.Embedder = { _ in [1, 0] }
+
+    @Test("a first load that comes back empty is retried at once")
+    func firstEmptyLoadIsRetried() {
+        let loads = Loads([nil, works])
+        let store = VectorStore(load: loads.next)
+        #expect(store.vector(for: "RAG") == [1, 0])
+        #expect(loads.count == 2)
+    }
+
+    @Test("a device with no model is not asked again on every name, only after a while")
+    func missingModelIsAskedAgainLater() {
+        var clock = Date(timeIntervalSince1970: 0)
+        let loads = Loads([nil, nil, nil, nil, works])
+        let store = VectorStore(retryAfter: 60, now: { clock }, load: loads.next)
+        #expect(store.vector(for: "RAG") == nil)
+        #expect(store.vector(for: "Embeddings") == nil)
+        #expect(loads.count == 2)
+        clock += 61
+        #expect(store.vector(for: "RAG") == nil)     // both tries still empty
+        #expect(loads.count == 4)
+        clock += 61
+        #expect(store.vector(for: "RAG") == [1, 0])  // the model arrived
+    }
+}

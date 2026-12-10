@@ -124,8 +124,8 @@ enum SemanticLinker {
     ///
     /// A name the embedding cannot place is recorded as empty rather than left
     /// out, so whoever holds the table does not attempt it again. `VectorStore`
-    /// does not remember a failure — it is a real answer about a language or a
-    /// device, not a miss — so without the empty entry the table would be
+    /// does not cache a failed vector — it is a real answer about a language or
+    /// a device, not a miss — so without the empty entry the table would be
     /// missing a key and its holder would ask the model afresh every lookup.
     nonisolated static func meanings(
         of names: [String],
@@ -239,16 +239,24 @@ enum SemanticLinker {
 /// synchronous caller arriving mid-batch waits for is that one name — a few
 /// milliseconds — except for the first name of the launch, which is holding
 /// the lock across the several-MB model load as well.
-private final class VectorStore: @unchecked Sendable {
+final class VectorStore: @unchecked Sendable {
+
+    typealias Embedder = (String) -> [Double]?
 
     private let lock = NSLock()
+    private let load: () -> Embedder?
+    private let retryAfter: TimeInterval
+    private let now: () -> Date
 
-    /// Loaded once, on whichever thread asks first. The embedding is several MB
-    /// of model; building one per call would cost more than the linking does.
-    /// Nil after loading is a real answer — hardware or a language with no
-    /// model — so the attempt is remembered separately from its result.
-    private var embedding: NLEmbedding?
-    private var hasLoaded = false
+    /// Loaded on whichever thread asks first. The embedding is several MB of
+    /// model; building one per call would cost more than the linking does.
+    private var embedder: Embedder?
+
+    /// When loading last came back empty. On iOS 27 the first request of a
+    /// launch is nil and the next one works, so a failed load is tried twice
+    /// at once. Still nil after that means no model here, or not yet: asked
+    /// again after `retryAfter` rather than on every name.
+    private var lastFailure: Date?
 
     /// Vectors already computed this launch. A Concept's name does not change,
     /// and the same names are embedded over and over: de-duplication builds an
@@ -259,15 +267,26 @@ private final class VectorStore: @unchecked Sendable {
     /// few megabytes of Double, against ~3.5 ms saved per hit.
     private var cache: [String: [Double]] = [:]
 
+    init(retryAfter: TimeInterval = 60,
+         now: @escaping () -> Date = Date.init,
+         load: @escaping () -> Embedder? = {
+             NLEmbedding.sentenceEmbedding(for: .english).map { model in { model.vector(for: $0) } }
+         }) {
+        self.retryAfter = retryAfter
+        self.now = now
+        self.load = load
+    }
+
     func vector(for text: String) -> [Double]? {
         lock.lock()
         defer { lock.unlock() }
         if let known = cache[text] { return known }
-        if !hasLoaded {
-            embedding = NLEmbedding.sentenceEmbedding(for: .english)
-            hasLoaded = true
+        if embedder == nil,
+           lastFailure.map({ now().timeIntervalSince($0) >= retryAfter }) ?? true {
+            embedder = load() ?? load()
+            lastFailure = embedder == nil ? now() : nil
         }
-        guard let computed = embedding?.vector(for: text) else { return nil }
+        guard let computed = embedder?(text) else { return nil }
         cache[text] = computed
         return computed
     }
