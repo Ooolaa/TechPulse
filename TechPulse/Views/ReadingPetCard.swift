@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Miso, the reading cat, at the top of Progress. Quizzes earn the coins;
+/// Sasa, the reading cat, at the top of Progress. Quizzes earn the coins;
 /// the rules are `ReadingPet`'s. Meals are the only thing stored, on the
 /// phone, because coins are counted from the quiz history itself.
 struct ReadingPetCard: View {
@@ -29,7 +29,7 @@ struct ReadingPetCard: View {
             cat(stage: stage, mood: mood)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text("Miso")
+                    Text("Sasa")
                         .scaledFont(17, weight: .heavy)
                         .foregroundStyle(Theme.textPrimary)
                     Text(stageName(stage))
@@ -102,7 +102,7 @@ struct ReadingPetCard: View {
         .scaleEffect(x: bounce, y: (breathing ? 1.025 : 1) * bounce, anchor: .bottom)
         .frame(width: 124, height: 124, alignment: .bottom)
         .accessibilityElement()
-        .accessibilityLabel("Miso, \(stageName(stage).lowercased()), \(moodWord(mood))")
+        .accessibilityLabel("Sasa, \(stageName(stage).lowercased()), \(moodWord(mood))")
         .onAppear {
             guard !reduceMotion, mood != .asleep else { return }
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
@@ -122,18 +122,18 @@ struct ReadingPetCard: View {
 
     private func bodyAsset(_ stage: ReadingPet.Stage) -> String {
         switch stage {
-        case .kitten: "miso-body-kitten"
-        case .young: "miso-body-young"
-        case .cat: "miso-body-cat"
-        case .big: "miso-body-big"
+        case .kitten: "sasa-body-kitten"
+        case .young: "sasa-body-young"
+        case .cat: "sasa-body-cat"
+        case .big: "sasa-body-big"
         }
     }
 
     private func faceAsset(_ mood: ReadingPet.Mood) -> String {
         switch mood {
-        case .happy: "miso-face-happy"
-        case .hungry: "miso-face-hungry"
-        case .asleep: "miso-face-asleep"
+        case .happy: "sasa-face-happy"
+        case .hungry: "sasa-face-hungry"
+        case .asleep: "sasa-face-asleep"
         }
     }
 
@@ -159,7 +159,7 @@ struct ReadingPetCard: View {
         case .happy: "Happy — fed today."
         case .hungry where lastFed == nil: "Hungry for a first meal."
         case .hungry: "Hungry — a meal would help."
-        case .asleep: "Asleep — a meal wakes Miso up."
+        case .asleep: "Asleep — a meal wakes Sasa up."
         }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Miso, the reading cat in Progress: quizzes earn coins, coins buy meals,
+/// Sasa, the reading cat in Progress: quizzes earn coins, coins buy meals,
 /// meals grow the cat (docs/superpowers/specs/2026-12-09-reading-pet-design.md).
 ///
 /// Coins are not stored. They are counted from the reader's quiz history —
