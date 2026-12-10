@@ -184,25 +184,36 @@ final class TechPulseUITests: XCTestCase {
         let searchOffered = journey.appears(find)
         XCTAssertTrue(searchOffered || row.exists,
                       "the frontier Concept offers neither an Article to read nor a search to find one")
-        var foundNothing = false
+        // Whether the search left the Concept with no new Articles — either
+        // because arXiv had none, or because it did not answer at all. Both
+        // mean there may be no row below to drill into.
+        var addedNothing = false
         if searchOffered {
             journey.tap(find, "find-articles button")
             // The button reports its own result: "Added N fresh articles ✓",
-            // "No new matches right now" — or it goes altogether, because a
-            // Concept holding three Articles is no longer offered a search.
-            // Waiting for it to merely *disable* would catch the search
-            // starting, and screenshot the spinner.
+            // "No new matches right now", "arXiv didn't answer" — or it goes
+            // altogether, because a Concept holding three Articles is no longer
+            // offered a search. Waiting for it to merely *disable* would catch
+            // the search starting, and screenshot the spinner.
             journey.waitUntil(find, "the arXiv search never came back", timeout: 45) { state in
-                // Gone is an answer, and so is either result it reports. A
+                // Gone is an answer, and so is any of the three it reports. A
                 // search still running keeps the button and its spinner, so
                 // this still times out loudly when nothing comes back.
+                //
+                // "didn't answer" is here because arXiv throttles by IP and
+                // answers 429 to a machine that has been running this journey
+                // (#63). Before that outcome existed the app called a refusal
+                // "No new matches", which is what this condition used to match
+                // — a wait that passed by being told something untrue.
                 guard let says = state?.label else { return true }
                 return says.contains("Added") || says.contains("No new matches")
+                    || says.contains("didn't answer")
             }
-            foundNothing = Journey.state(of: find)?.label.contains("No new matches") ?? false
+            let says = Journey.state(of: find)?.label ?? ""
+            addedNothing = says.contains("No new matches") || says.contains("didn't answer")
             journey.snap("5b2b-topic-search")
         }
-        if !foundNothing {
+        if !addedNothing {
             // Either the search added Articles, or it was never offered because
             // the Concept already had three. Both ways there is a row.
             drillThroughArticleRow(journey, snapping: "5b3-article-from-sheet", backTo: closeSheet,

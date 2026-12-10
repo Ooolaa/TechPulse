@@ -29,11 +29,27 @@ Where a Pack came from: the app itself, a file the reader was given, or
 generation. Reader-visible, and what tells two Packs apart when they cover the
 same field.
 
+Three, and the third is a residue: a Pack that is not the app's own and was not
+generated is **Imported**, however the reader came by the file. A Pack found in
+a Directory is Imported like one a friend sent, because those are the same bytes
+arriving the same way and the app has no means of telling them apart — so it
+does not claim to. See ADR-0016.
+
 A Pack has an Origin; a Source does not. How a Source was acquired — suggested
 by a Pack and accepted, or typed in — is not recorded and nothing branches on
 it: once subscribed, a Source is the reader's, and the app treats every one of
 them alike.
 _Avoid_: source (a Source is a place reading arrives from), kind, provenance
+
+**Directory**:
+A place Packs are listed so a reader can find one the app did not ship — a page
+outside the app, not a screen inside it. What a reader leaves with is a file,
+which is why nothing about the app changes because a Directory exists: not what
+it checks, not what it sends, not what it can say about a Pack's Origin. The app
+never sees a Directory.
+_Avoid_: marketplace, store, catalogue, registry, index — each names a place the
+app connects to, and it does not; and **marketplace** carries a price a Directory
+does not have
 
 **Built-in Pack**:
 A Pack that travels inside the app, read and checked on the same path as one
@@ -63,7 +79,11 @@ _Avoid_: category, section, topic, module
 
 **Dependency**:
 A directed edge asserting that one Concept should be learned before another.
-Authored as part of a Pack.
+Authored as part of a Pack — and generation is authorship, so a generated
+Pack's Dependencies are Dependencies like any other. The engine never weighs an
+edge by the Origin of the Pack it came from; there is one Frontier, computed one
+way. What a reader is told about where their map came from is the Pack's Origin,
+never the edge's.
 _Avoid_: prerequisite edge, arrow, blocker
 
 **Semantic Link**:
