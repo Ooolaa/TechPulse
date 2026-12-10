@@ -190,6 +190,29 @@ struct FeedSyncTests {
         #expect(added == FeedSyncService.newSourceAllowance)
     }
 
+    /// The daily cap rations what Sources *push* at the reader. A paper the
+    /// reader went and asked for is not that, and `TopicSearchService` has said
+    /// so in a comment since it was written — "results bypass the daily intake
+    /// cap" — while `addedToday` counted every Article there was.
+    ///
+    /// The Source here already has Articles cached, so the bootstrap allowance
+    /// cannot rescue it and what comes in is the cap's doing alone.
+    @Test("papers the reader pulled from arXiv do not spend the Feed's day")
+    func topicSearchDoesNotSpendTheDailyCap() async throws {
+        let context = try makeContext()
+        source(named: "AI Weekly", path: "/a.xml", items: 10, in: context)
+        cache(4, sourceName: "AI Weekly", in: context)
+        cache(FeedSyncService.dailyIntakeLimit,
+              sourceName: TopicSearchService.sourceName, in: context)
+
+        let added = await sync(context)
+
+        // Counting them spent the day twice over: 4 + 30 against a cap of 30,
+        // so every Source went quiet for the rest of the day and read as though
+        // every subscription had died.
+        #expect(added == 10, "a hand-pulled paper must not ration the reader's Sources")
+    }
+
     /// The behaviour the bootstrap exists for: a Source added on a day whose
     /// intake is already spent still shows something rather than an empty tag.
     @Test("a Source with nothing cached is bootstrapped past a spent daily cap")
