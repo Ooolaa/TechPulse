@@ -49,8 +49,19 @@ enum FeedSyncService {
         var knownGuids = Set(existing.map(\.guid))
 
         // Enforce the daily intake cap: count what was already cached today.
+        //
+        // What a Source pushed, not what the reader went and pulled. A paper
+        // fetched by tapping "Find fresh articles on arXiv" is not a Source's
+        // doing and must not spend a Source's ration — counting them let a
+        // reader who searched a few Concepts silence every subscription for the
+        // rest of the day, which reads as the feeds having died (#63).
+        // `TopicSearchService` has claimed this bypass in a comment since it was
+        // written; this is the line that makes the claim true.
         let todayStart = Calendar.current.startOfDay(for: .now)
-        let addedToday = existing.count { ($0.addedAt ?? .distantPast) >= todayStart }
+        let addedToday = existing.count {
+            ($0.addedAt ?? .distantPast) >= todayStart
+                && $0.sourceName != TopicSearchService.sourceName
+        }
         var allowance = max(0, dailyIntakeLimit - addedToday)
         var added = 0
 

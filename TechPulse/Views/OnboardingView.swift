@@ -64,7 +64,7 @@ struct OnboardingView: View {
                 }
             } label: {
                 Text(intention.isOn ? "Remind me then" : "Continue")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(16, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Theme.stateLearning, in: RoundedRectangle(cornerRadius: 16))
@@ -77,7 +77,7 @@ struct OnboardingView: View {
                 ReminderScheduler.intention = intention
                 hasOnboarded = true
             }
-            .font(.system(size: 14, weight: .semibold))
+            .scaledFont(14, weight: .semibold)
             .foregroundStyle(Theme.textTertiary)
             .frame(maxWidth: .infinity)
             .padding(.top, 12)
@@ -96,12 +96,12 @@ struct OnboardingView: View {
             .padding(.top, 14)
 
             Text("What do you want to keep up with?")
-                .font(.system(size: 26, weight: .heavy))
+                .scaledFont(26, weight: .heavy, relativeTo: .title2)
                 .foregroundStyle(Theme.textPrimary)
                 .lineSpacing(3)
                 .padding(.top, 22)
             Text("Articles sync while you're online and read fully offline. Pick at least 3 topics.")
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(3)
                 .padding(.top, 8)
@@ -116,7 +116,7 @@ struct OnboardingView: View {
                     .padding(.top, 18)
 
                     Text("Suggested sources")
-                        .font(.system(size: 12, weight: .bold))
+                        .scaledFont(12, weight: .bold)
                         .kerning(0.8)
                         .textCase(.uppercase)
                         .foregroundStyle(Theme.textTertiary)
@@ -128,10 +128,10 @@ struct OnboardingView: View {
                             Toggle(isOn: Bindable(source).isEnabled) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
-                                        .font(.system(size: 14.5, weight: .semibold))
+                                        .scaledFont(14.5, weight: .semibold)
                                         .foregroundStyle(Theme.textPrimary)
                                     Text(source.category)
-                                        .font(.system(size: 11.5))
+                                        .scaledFont(11.5)
                                         .foregroundStyle(Theme.textTertiary)
                                 }
                             }
@@ -150,7 +150,7 @@ struct OnboardingView: View {
                 isStatingIntention = true
             } label: {
                 Text("Continue · \(selectedTopics.count) topic\(selectedTopics.count == 1 ? "" : "s")")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(16, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(selectedTopics.count >= 3 ? Theme.stateLearning : Theme.stateNew,
@@ -166,7 +166,7 @@ struct OnboardingView: View {
             // promise here is the same drift #29 was about, in the one place a
             // reader is asked to believe it.
             Text("Everything is analyzed on your device — nothing leaves it unless you add your own API key.")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 10)
@@ -178,7 +178,7 @@ struct OnboardingView: View {
         let isSelected = selectedTopics.contains(topic)
         return Button { toggleTopic(topic) } label: {
             Text(isSelected ? "✓ \(topic)" : topic)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(isSelected ? Theme.card : Theme.textLabel)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)

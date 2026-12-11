@@ -46,6 +46,16 @@ struct AnthropicClient {
         let content: [Content]
     }
 
+    /// Reads one JSON object out of a model's reply, tolerating ```json fences
+    /// and prose either side. The reply is untrusted — feed text reaches the
+    /// prompt that produces it — so a reply like `"} … {"` must read as `nil`,
+    /// not build a range whose start is past its end (the trap P4 removed).
+    nonisolated static func decodeObject<T: Decodable>(_: T.Type, from text: String) -> T? {
+        guard let start = text.firstIndex(of: "{"),
+              let end = text.lastIndex(of: "}"), start < end else { return nil }
+        return try? JSONDecoder().decode(T.self, from: Data(String(text[start...end]).utf8))
+    }
+
     /// One-shot completion; returns the model's text.
     func complete(system: String, user: String, maxTokens: Int = 4096,
                   apiKey: String) async throws -> String {

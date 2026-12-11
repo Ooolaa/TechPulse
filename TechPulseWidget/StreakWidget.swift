@@ -1,6 +1,20 @@
 import WidgetKit
 import SwiftUI
 
+// The 13 fixed `.system(size:)` sizes below are deliberate, and are the
+// exception to #67's sweep through the app's views.
+//
+// `Theme` is compiled into this target, so `.scaledFont` is available here —
+// but a widget cannot scroll and cannot grow. Its families are fixed
+// rectangles the system hands us, and the accessibility sizes reach ~3.1×: a
+// small family that scaled its type would clip the streak count rather than
+// reflow, which is a worse answer than type that stays legible at the size it
+// was drawn. The app is where a reader reads; the widget is a glance, and
+// tapping it opens the app, where every one of these strings scales.
+//
+// Revisit if this gains a family large enough to reflow, or if a
+// `widgetFamily`-aware scale is worth the branching.
+
 // MARK: Timeline
 
 struct StreakEntry: TimelineEntry {

@@ -18,13 +18,12 @@ enum KnowledgePathEngine {
         var ratio: Double { total == 0 ? 0 : Double(lit) / Double(total) }
     }
 
-    /// Pack clusters in reading order, then any extra categories (resume, articles).
+    /// The Pack's Clusters in reading order, counting only what its map draws
+    /// (ADR-0015). Concepts outside the map are listed apart, not as extra Clusters.
     static func clusterStats(concepts: [Concept],
                              pack: ActivePack = .inUse) -> [ClusterStats] {
-        let grouped = Dictionary(grouping: concepts, by: \.category)
-        let packNames = pack.clusterOrder
-        let extraNames = grouped.keys.filter { !packNames.contains($0) }.sorted()
-        return (packNames + extraNames).compactMap { name in
+        let grouped = Dictionary(grouping: concepts.filter(pack.maps), by: \.category)
+        return pack.clusterOrder.compactMap { name in
             guard let members = grouped[name], !members.isEmpty else { return nil }
             return ClusterStats(name: name, total: members.count,
                                 lit: members.filter(isLit).count)
@@ -90,6 +89,46 @@ enum KnowledgePathEngine {
         return Recommendation(concept: concept, litPrerequisites: prereqs,
                               articles: matching.sorted { $0.publishedAt > $1.publishedAt },
                               followUpGap: gapCluster(concepts: concepts, pack: pack))
+    }
+
+    struct ReadNext {
+        let article: Article
+        /// The Frontier Concept it introduces, or nil when it is only more on
+        /// what this article covered.
+        let teaches: String?
+        /// Concepts it shares with the article just read.
+        let shared: [String]
+    }
+
+    /// One article to read after `current`: the next step on the map. Like the
+    /// Next Dot, one recommendation, not a list. In order of preference:
+    /// introduces a Frontier Concept and builds on this article; introduces a
+    /// Frontier Concept; only shares Concepts with this article. Ties go to
+    /// the earlier Stage, then more shared Concepts, then the newer article.
+    static func readNext(after current: Article, concepts: [Concept],
+                         dependencies: [ConceptDependency], articles: [Article],
+                         pack: ActivePack = .inUse) -> ReadNext? {
+        let frontierNames = frontier(concepts: concepts, dependencies: dependencies, pack: pack)
+        var stageRank: [String: Int] = [:]
+        for (i, name) in pack.pathOrder(dependencies: dependencies).enumerated() where stageRank[name] == nil {
+            stageRank[name] = i
+        }
+        let currentNames = Set(current.concepts.map(\.name))
+
+        let candidates: [(next: ReadNext, key: (Int, Int, Int, Int))] = articles.compactMap { article in
+            guard !article.isRead, article.guid != current.guid else { return nil }
+            let names = article.concepts.map(\.name)
+            let shared = names.filter(currentNames.contains)
+            let teaches = names.filter(frontierNames.contains)
+                .min { stageRank[$0, default: .max] < stageRank[$1, default: .max] }
+            guard teaches != nil || !shared.isEmpty else { return nil }
+            let key = (teaches == nil ? 1 : 0, shared.isEmpty ? 1 : 0,
+                       teaches.flatMap { stageRank[$0] } ?? .max, -shared.count)
+            return (ReadNext(article: article, teaches: teaches, shared: shared), key)
+        }
+        return candidates.min { a, b in
+            a.key != b.key ? a.key < b.key : a.next.article.publishedAt > b.next.article.publishedAt
+        }?.next
     }
 
     /// "Fills your gap: X" tag for an article (design 4c): the first frontier

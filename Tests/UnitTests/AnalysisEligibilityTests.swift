@@ -27,13 +27,13 @@ struct AnalysisEligibilityTests {
         // text against a vocabulary that isn't there and attaches nothing, and
         // the summary it writes is what would retire the Article for good.
         UITestSupport.seedArticle(context: context)
-        await IntelligenceService.analyzePending(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
         #expect(try seeded(context).concepts.isEmpty, "nothing to match yet — the premise")
 
         // The Pack arrives. The Article names seven of its Concepts.
         try PackInstaller.install(try BuiltinPacks.aiEngineer(), origin: .builtin,
                                   context: context, vector: { _ in nil })
-        await IntelligenceService.analyzePending(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
 
         #expect(!(try seeded(context).concepts.isEmpty), """
             analysis attached no Concept to an Article that names seven of them, \
@@ -72,6 +72,54 @@ struct AnalysisEligibilityTests {
             vocabulary: vocabulary)
         #expect(analysis.concepts.count == 2)
     }
+
+    // MARK: - What the card is allowed to claim (#86)
+
+    @Test("a summary nothing wrote is not recorded as one a model wrote")
+    func fallbackSummaryIsNotClaimedAsModelWritten() async throws {
+        // Pinned to the fallback, the only path the simulator and an A16
+        // device ever get, so a phone with the model tests it too: `fallbackAnalysis`
+        // taking the article's leading sentences. The card reads
+        // `summaryIsModelWritten` to decide what to say, so this flag being
+        // wrong is the screen overstating what the app did.
+        let context = try freshContext()
+        UITestSupport.seedArticle(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
+
+        let article = try seeded(context)
+        #expect(article.summary?.isEmpty == false, "no summary to judge")
+        #expect(!article.summaryIsModelWritten,
+                "the opening lines were recorded as model-written")
+    }
+
+    @Test("the extractive summary really is the article's opening")
+    func fallbackSummaryIsTheOpening() async throws {
+        // Pins what the honest label now promises. If this ever stops being
+        // true — because the fallback started ranking sentences rather than
+        // taking them — the label has to change with it, and this is what will
+        // say so.
+        let context = try freshContext()
+        UITestSupport.seedArticle(context: context)
+        await IntelligenceService.analyzePending(context: context, useModel: false)
+
+        let article = try seeded(context)
+        let summary = try #require(article.summary)
+        let body = article.content.strippingHTML
+        #expect(body.hasPrefix(summary.prefix(40)),
+                "the summary does not start where the article does")
+    }
+
+    @Test("an Article claims nothing about its summary until something writes one")
+    func provenanceDefaultsToNoClaim() {
+        // Rows written before this flag existed get `false` from lightweight
+        // migration, which is the same as a fresh Article: no claim. The safe
+        // direction — mislabelling an extractive summary as extractive costs
+        // nothing, and the unsubstantiated model claim is the defect.
+        let fresh = Article(guid: "g", title: "t", content: "c",
+                            publishedAt: .now, sourceName: "s")
+        #expect(fresh.summary == nil)
+        #expect(!fresh.summaryIsModelWritten)
+    }
 }
 
 /// The wipe behind `-uitest-reset-store` claims to leave the app "exactly as a
@@ -106,7 +154,7 @@ struct ResetStoreTests {
         ActivePack.resetCache()
 
         UITestSupport.resetStore(context: context)
-        SeedData.seedIfNeeded(context: context)
+        AppLaunch.prepareStore(context: context)
         UITestSupport.seedArticle(context: context)
         await IntelligenceService.analyzePending(context: context)
 
@@ -120,4 +168,5 @@ struct ResetStoreTests {
             — the symptom the journey reports
             """)
     }
+
 }

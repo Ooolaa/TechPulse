@@ -10,6 +10,397 @@
 
 ---
 
+## 2026-09-29 — The map was walkable and still unusable (#65, on device)
+
+Installed on an iPhone 14 Pro and handed to someone with VoiceOver on. The
+verdict: the full map was unusable, and 89 dots was too many.
+
+**What was wrong**
+
+Nothing that any test could see. Every dot was reachable, every label said the
+right words — name, mastery state, the dashed frontier ring, the recency
+ripple — and crossing the map cost 89 swipes with no way past an area you did
+not care about. A sighted reader takes the same map in at a glance.
+
+The structure was wrong, and correct labels on the wrong structure is still the
+wrong answer.
+
+**What it is now**
+
+A two-level tree. Islands are the level the app itself navigates by — the
+Knowledge tab is a list of clusters and you open one — so VoiceOver gets the
+app's own shape instead of a second one invented for it.
+`.accessibilityElement(children: .contain)` is what makes an island skippable:
+one swipe past a whole cluster rather than through it, with the container
+saying what is inside before you decide to enter ("Foundations, 14 concepts,
+6 known, 2 ready to learn").
+
+**7 swipes to cross the map instead of 89.** Largest island, 14. Inside an
+island the frontier leads, because "ready to learn" is the small actionable set
+and it is what someone opens a knowledge map for.
+
+Confirmed on the device by the same reader: 7 islands works, frontier-first is
+right.
+
+**Learned**
+
+- **A test can only fail on a property you thought to assert.** Mine asked
+  whether every dot was reachable and whether the labels were correct. Both
+  were true and neither was the question. Nothing asked what it *costs* to get
+  anywhere, because cost is not a property of a label — it is a property of the
+  tree, and I had not written down that the tree had a shape worth checking.
+  The fix carries that assertion now, as a number, so the next change to this
+  structure has to argue with it.
+- **"VoiceOver can reach it" and "VoiceOver can use it" are different claims,
+  and only the first one is cheap to verify.** `test-baseline.md` already said
+  this in a sentence about walking the app by hand on a device; the sentence was
+  right and I had treated it as a nicety. It is the whole difference between an
+  accessibility pass that ships a checkbox and one that ships a usable app.
+- **The device is not an optional step for this class of change.** Six journey
+  runs across two appearances, 45 screenshot steps each, and 539 green tests
+  said nothing about the defect that mattered most. One person holding the
+  phone found it in a minute.
+
+---
+
+## 2026-09-21 — The map speaks, and the type is the reader's (#65, #66, #67)
+
+ROADMAP Horizon 1 item 2, all three parts. The template calls accessibility
+non-negotiable and the graph had been a silent Canvas since it was built.
+
+**Built**
+
+- **VoiceOver on the knowledge map (#65).** A `Canvas` is one opaque element to
+  VoiceOver, so the thing this app is *for* said nothing. `GraphAccessibility`
+  gives it a walkable tree through `accessibilityChildren`, as Buttons wired to
+  the same `onSelect` a tap uses — so activating a dot opens the glossary
+  strip, which is the two-step everyone else gets rather than a read-only list
+  of names. Everything the map says by drawing is said out loud: colour is
+  mastery, the dashed ring is the frontier, the ripple is recency.
+- **It deliberately breaks two rules the drawing code follows.** It does not
+  collision-cull — culling answers crowding on a screen and answers nothing to
+  a reader who has no screen, so a culled dot would simply cease to exist. And
+  it does not order by position: the layout is a physics result seeded with
+  `.random(in: -60...60)`, so a spatial walk would change order between
+  launches. It walks by cluster, which is what #65's acceptance asks for.
+- **Reduce Motion stills the map (#66)** by removing the `TimelineView` rather
+  than feeding it a frozen date — so the setting stops the 30fps redraw and the
+  O(n²) loop behind it instead of hiding their output. `settle(in:)` runs the
+  layout out first, because the honest still frame is the simulation's last one
+  and frame 1 is the random scatter. The recency ripple keeps its ring at a
+  fixed phase: the setting takes the motion, not the fact.
+- **Dynamic Type (#67).** 186 fixed sizes scale, through a `.scaledFont`
+  modifier that puts the design's own point numbers on the `UIFontMetrics`
+  curve — so every screen keeps the proportions `design/` was drawn with and
+  only the reader's setting moves them. Display type rides `.title2`/`.title3`
+  so a headline does not outrun the paragraph under it.
+- **The size that mattered most was not among the 188 the issue counted.**
+  Article prose is drawn by `UITextView` in `SelectableText`, which a
+  `.system(size:` grep never reaches, and it was pinned at 15pt with
+  `adjustsFontForContentSizeCategory` unset: the reading surface of a reading
+  app, fixed. The in-app **Text size** picker now means what Books' and Safari
+  Reader's do — the base that the system setting scales, instead of a private
+  re-implementation that overrode it.
+- **Nine chrome glyphs stay fixed, and say so.** A checkmark in a 22pt circle
+  grows 3.1× at AX5 while the circle does not, and spills out of its own
+  background. `badgeGlyph` is that decision stated once instead of nine silent
+  exceptions — which is what #67 means by a remaining fixed size having a
+  reason that holds. The three sites that are *not* chrome went the other way:
+  the quiz score, the mastery percentage and the daily-goal count are read, so
+  their rings grow with `@ScaledMetric`.
+
+**Verified**
+
+- Unit suite **518 tests, 0 failures** (498 before; 20 added). Embedding cluster
+  absent throughout — the environment was warm on the first run and stayed so.
+- The journeys are what caught the one real regression, and the unit suite
+  structurally could not have: `.accessibilityIdentifier` applied *before*
+  `.accessibilityElement(children: .contain)` does not land on the container
+  that modifier creates, so `knowledgeGraph` stopped resolving and
+  `testCoreJourney` died at the pinch in both appearances, costing 7 of 45
+  screenshot steps. 510 green tests said nothing, because none of them launch
+  the app. Fixed by ordering the identifier last; core journey re-run and
+  passing, the query resolving at t=81.76s.
+- Before/after screenshot pairs, light and dark. No new clipping, no new
+  overlap. The largest diffs are content, not layout — a different concept in
+  the sheet, a different live headline, the force layout's per-launch scatter.
+
+**Learned**
+
+- **`Font.system(size:)` does not scale, and `relativeTo:` is not available for
+  the system face** — it lives on `Font.custom(_:size:relativeTo:)`, which wants
+  a family name. Hence the `UIFontMetrics` layer rather than a one-line fix.
+- **`scaledValue(for:)` and `scaledFont(for:).pointSize` are not
+  interchangeable, and choosing wrong is invisible at the default setting.** A
+  new test caught the two paths disagreeing by ⅓pt, and the first fix — routing
+  both through `scaledFont` — was wrong: a `UIFont`'s size is a whole number, so
+  it turns the design's 11.5 into 12.0 and lets two adjacent Dynamic Type steps
+  land on the same size. The monotonicity test caught that within one run. The
+  gap is structural, not drift, because prose must hand UIKit a `UIFont`; the
+  test now pins that the two stay within a point, which still fails the moment
+  either stops reading the reader's setting.
+- **Removing an animation removes an invalidation.** With the `TimelineView`
+  gone, nothing re-ran the Canvas after `configure` rebuilt the simulation —
+  and all three `configure` calls happen in handlers that fire *after* the body
+  that produced the current Canvas. The 30fps redraw had been papering over that
+  ordering for free, within 33ms, and the `edgeSignature` comment describes
+  exactly the scenario it silently fixed. A generation token replaces it.
+- **An accessibility setting must not cost the reader performance.** `settle`
+  first ran inside the `Canvas` renderer: the full 240-frame cap of an O(n²)
+  pass, ~2.4M square roots at the full map's 141 dots, on the main thread during
+  a draw. Turning Reduce Motion on bought a hitch instead of a still map.
+- **Light is the failing mode for contrast here, not dark.** Measured off the
+  journey screenshots: `textTertiary` 2.96:1 and `danger` 3.96:1 both fail WCAG
+  AA in light while passing in dark, which inverts this repo's own standing
+  advice that dark is where drift hides. And `Theme`'s claim that mode-constant
+  mastery colours keep a colour-blind-safe ordering "in both modes" is true
+  relative to each other and false against the chassis — `stateNew` swings
+  2.26:1 to 7.55:1 and inverts the map's hierarchy. Filed as #77 rather than
+  fixed here: that is colour, and it touches a decision made on purpose.
+- **A doc named a test that never existed.** `test-baseline.md` promised a
+  `testVoiceOverCanWalkTheMap` that appears nowhere in `Tests/`, and it read as
+  accessibility coverage for two months. Corrected in the same pass.
+
+---
+## 2026-08-31 — arXiv not answering stops being reported as arXiv having nothing (#63)
+
+**Built**
+- **A third answer, in the Probe's vocabulary.** `TopicSearchService.findArticles`
+  returned `Int`, and returned `0` for a 429, a timeout, no network and an
+  over-cap response alike; the sheet rendered `0` as "No new matches right now".
+  So a host that refused to answer was reported to the reader as a host with no
+  papers — a claim about arXiv's contents that nothing supported. It returns
+  `Outcome` now: `.found(Int)`, where zero is a real answer, and
+  `.nothingLearned`, which is not an answer about arXiv at all.
+  [ADR-0011](docs/adr/0011-a-source-is-offered-not-delivered.md) already had the
+  words — "a host that refused, timed out or said nothing has said nothing about
+  its URL" — and #14 already had the lesson, which is Kaggle's blog dying in 2020
+  with nothing saying so. This path had two answers where both say three.
+- **The information was there and was being dropped.** `ResponseLimit.verdict`
+  returns `.refused(status: 429)`. `findArticles` called `accepts(_:_:)`, which
+  `ResponseLimit` documents as the variant "for the callers that have nowhere to
+  put the reason". It has somewhere to put it now.
+- **A refusal no longer strands the reader.** The button was
+  `.disabled(foundCount != nil)`, so one silent failure ended the feature until
+  the sheet was closed and reopened — for a condition whose whole remedy is to
+  try again. `.nothingLearned` leaves it enabled and says so.
+- **Ten results, not three.** The offer only appears below three Articles and
+  disabled itself after one use, so the ceiling of this feature was a Concept
+  going from two Articles to five, once, ever. Ten is what the sheet displays
+  (`recentArticles.prefix(10)`), so it is the point past which more stops
+  reaching the reader.
+
+**Verified** by the unit suite — **510 tests in 49 suites**, three new: a 429 is
+`.nothingLearned`, an empty Atom reply is `.found(0)`, and a full reply files all
+ten. And live, which is the part worth having: arXiv was returning **HTTP 429
+"Rate exceeded"** to this network throughout (15.6 s, 0.4 s, 11.2 s across three
+attempts with the app's own User-Agent), so `testCoreJourney` ran against the
+real fault and `5b2b-topic-search.png` shows the sheet saying **"arXiv didn't
+answer — tap to try again"** under "APPEARS IN 0 ARTICLES". The screenshot used
+to be of the app saying something untrue.
+
+**Learned: the journey was asserting the bug.** Its wait condition was
+`says.contains("Added") || says.contains("No new matches")` — so it passed by
+being told the false thing, and would have hung for 45 s and failed on the honest
+one. A test that waits for a specific sentence is coupled to that sentence being
+right. It accepts the third outcome now, and `foundNothing` became
+`addedNothing`, because a search that was refused also leaves no Article row to
+drill into.
+
+**One self-inflicted delay worth recording.** The first journey run failed at
+onboarding — "onboarding never appeared on a wiped store". Nothing to do with
+this change: the #62 device work had written `hasOnboarded = YES` into the
+simulator by hand, and `resetStore` wipes the store but not `UserDefaults`.
+Debugging state left on a simulator outlives the session that wrote it.
+
+**No new Egress.** `export.arxiv.org` is entry 4 and stays entry 4. Raising
+`max_results` widens what that entry carries without lengthening the list, which
+is a change to the promise worth writing down rather than a new one.
+
+**Review found six things, and two of them were the same bug wearing other
+clothes.**
+
+- **A 200 that is not a feed still said "no matches".** Only a transport failure
+  and a `ResponseLimit` rejection reached `.nothingLearned`; an interstitial or
+  an error page parses to zero items and came back `.found(0)`. `RSSParser.read`
+  reports `isFeedDocument` — #58 added it for exactly this distinction — and this
+  path was calling `parse`, which drops it. Worse for arXiv in particular: it
+  answers a query it cannot run with **HTTP 200 and a valid Atom feed whose one
+  entry is the error**, which was being filed as an Article titled "Error" and
+  reported as "Added 1 fresh article ✓".
+- **Ten results quietly spent the Feed's day.** `syncAll` computes `addedToday`
+  over every Article with no filter on `sourceName`, so topic-search papers
+  consumed the 30/day intake allowance — while `TopicSearchService`'s own comment
+  claimed they "bypass the daily intake cap". They bypassed being *limited* by
+  it, not *spending* it. Three searches at ten papers each silenced every Source
+  until midnight, which reads as the subscriptions having died. The comment was
+  right about the intent; `addedToday` now excludes them, and a test holds it.
+- **A successful search deleted its own confirmation.** The button renders only
+  while the Concept has fewer than three Articles, so adding three or more
+  removed the button — and its "Added N ✓" and its haptic — at the instant it
+  worked. At the old limit of three a partial result still showed; at ten a
+  typical success showed nothing but a vanishing control.
+- **The new tests raced the old ones.** `StubTransport.Route` is keyed by host
+  and path, deliberately not by query, so a second suite stubbing
+  `export.arxiv.org/api/query` is stubbing the same route — and suites run in
+  parallel. Both suites now live in one `.serialized` suite, which makes the
+  collision impossible rather than unlikely.
+- **The retry had no pacing.** `.nothingLearned` invites a retry, and its
+  commonest cause is a 429. `HostPacing` documents itself as the app's "whole
+  answer to *how fast will you ask one host for things*, named once so that a
+  second fetcher cannot answer it differently" — and this was a second fetcher
+  answering it differently. The retry waits `HostPacing.betweenRequests` now.
+
+## 2026-08-31 — The charge the Feed was supposed to be paying is not there (#60)
+
+**Nothing was built.** #60 described a 60-130 ms main-actor charge on the first
+Article after launch, and asked three questions. The phone answers all three.
+
+**Measured** on the physical iPhone 14 Pro (A16, iOS 26.6.1), one sample per
+process, the same harness and protocol as every simulator number in the ticket:
+**80 samples, 0 above 10 ms, maximum 2.9 ms.** The whole range was 2.5-2.9 ms,
+and the tightness is itself the finding — the simulator's steady state wanders
+2.4-4.2 ms with 60-136 ms excursions, the A16's does not move.
+
+The first 20 samples were not enough to say so. At the simulator's ~8% session
+rate, 0/20 happens about one time in five by luck; 60 more were run for that
+reason alone. **0/80 against an 8% rate is ~0.13%** — absent, rather than
+unobserved.
+
+**So there is nothing to fix**, and the ticket is closed as a simulator
+artefact. The strictly supportable claim is "absent on the reference device at
+iOS 26.6.1" — hardware and OS both differ from the simulator and this cannot
+separate them. For the question the app cares about, whether the Feed hitches on
+the phone this app targets, the distinction does not matter.
+
+**Learned: the fix the ticket proposed does not work, and that was worth finding
+out before the device run rather than after.** #60 suggested paying the charge
+off the main actor while `ConceptIndex.prepared` is already there. That was
+built — one throwaway embedding at the end of `SemanticLinker.meanings`, which
+is `nonisolated async` and therefore already off the caller's actor — and a
+simulator run still measured **124.8 ms on the main actor with it in place**.
+One counterexample is enough. Reverted, and the avenue is recorded as closed.
+
+**And no assertion was added, deliberately.** The ticket's third bullet asked
+for one, on the grounds that nothing in the suite would notice this cost
+doubling. It cannot be written: on the simulator the charge is intermittent at a
+rate that drifted between ~40% and 0% inside an hour, so any tight main-actor
+bound is a test that fails for reasons unrelated to whatever change is being
+tested. On the device there is no charge to bound. A flaky assertion guarding a
+cost that does not exist on real hardware is worse than no assertion at all.
+
+**What the simulator investigation did pin down**, before the phone made it
+moot: the charge is once per *process* rather than once per batch (eight
+successive 600-name batches: round 0 elevated, rounds 1-7 flat at 2.0-2.1 ms);
+it lands only ever on the first embedding, `second` and `third` measuring
+2.0-2.6 ms on every one of ~200 runs; and it needs the map rather than the
+batch — 6/32 through `ConceptIndex.prepared` over a store, against **0/24** for
+a bare `SemanticLinker.meanings` over the same 600 names.
+
+**One process habit worth keeping.** Five green runs early on nearly produced
+the report "does not reproduce". It reproduces about one run in three, and the
+five greens were luck. A performance claim measured once is not measured.
+
+## 2026-08-27 — A Pack file tapped outside the app opens in it (#62)
+
+**Built**
+- **The fourth way to come by a Pack, decided first and built second.** ROADMAP
+  item 16 had parked a "Pack marketplace" as a conversation before it was a
+  ticket, blocked on who authored a Pack and what a generated one may claim.
+  [ADR-0016](docs/adr/0016-packs-are-found-outside-the-app.md) settles it: Packs
+  are listed in a **Directory** — a page outside the app — and the app is not
+  told a Pack came from one. It cannot be. A file from a Directory and a file
+  from a friend are the same bytes arriving the same way, so a fourth
+  `PackOrigin` would be a claim about trust with nothing behind it, which is why
+  ADR-0008 refused an authored `id` for the same reason. A Directory Pack is
+  Imported. The glossary gained **Directory**; "marketplace" is now a word it
+  avoids, because it carries a price the thing does not have.
+- **`CFBundleDocumentTypes`, narrower than the picker on purpose.** `public.json`
+  at `LSHandlerRank: Alternate` — TechPulse can open a Pack file and never claims
+  to be the system's handler for JSON. The document picker takes `[.json, .data]`
+  because "a Pack the reader was handed may carry any extension"; that is the
+  reader saying *this file is my Pack*, where a document-type registration is the
+  app volunteering for every file on the device. `public.data` there would put
+  TechPulse in the Open In list for photos.
+- **`AppLink`, and the guard that is the point of it.** The `techpulse://` tab
+  allowlist had lived inside `RootTabView.onOpenURL` where nothing could reach
+  it. It is a pure function now, and it answers `nil` for an `http(s)` URL:
+  the read it would otherwise reach is `Data(contentsOf:)`, which fetches a web
+  address *synchronously over the network*. Routing one to `.installPack` would
+  have made the app download a Pack — a request PRIVACY.md does not list, and the
+  one connection ADR-0016 says the app never makes. A test fails if anyone
+  loosens `isFileURL`.
+- **`PackImport`, so the file→Pack step has two callers and a test.** It was a
+  `private` method on a `View`. The opened file goes through
+  `PackLibraryView.importPack` rather than installing at the root, because that
+  screen is what offers a Pack's suggested Sources — installing from `onOpenURL`
+  would have skipped the offer entirely (ADR-0011) along with the rejection alert
+  and the widget refresh.
+
+**Verified** by the full unit suite — **507 tests in 49 suites, up from 498** —
+and on the simulator, which is the only place the plist entry can be shown to
+work at all. `simctl openurl` with a `file://` Marine Biology Pack: the app
+routed to the Pack screen, installed, and presented the Source offer with
+nothing subscribed. The container then read `activePackField => "Marine
+Biology"`, `activePackOrigin => "imported"` — ADR-0016's central claim, observed
+rather than asserted.
+
+**Learned: the obvious cleanup would have deleted the reader's own documents.**
+Without `LSSupportsOpeningDocumentsInPlace`, iOS *copies* an opened file into
+`Documents/Inbox` and the app is meant to delete the copy — otherwise every file
+ever opened accumulates somewhere invisible, un-deletable and backed up forever.
+The one-line fix is `removeItem(at: url)` after the read. It is also a way to
+destroy someone's file: the *other* caller of `load` is the document browser,
+where the URL belongs to the reader's own storage, and deleting there would mean
+the app destroyed a document because it read it. The deletion is gated on the URL
+sitting inside our own Inbox, and there are two tests — one that the copy goes,
+one that a file outside it survives. The second was green before the fix and
+stayed green after, which is the only reason the first one is trustworthy.
+
+**One thing fixed on reasoning, not on a reproduction.** A Pack opened before
+onboarding finishes would install behind the `fullScreenCover`, and the Source
+offer would be presented from a covered controller and dropped — SwiftUI does not
+retry it. The file is held rather than handed over until `hasOnboarded`. I did
+not drive that path on the simulator to watch it fail; the fix stands either way,
+because installing behind a cover the reader cannot see through is wrong whether
+or not the sheet survives.
+
+## 2026-08-26 — The eight lookups were timing a charge that is not theirs (#59)
+
+**Built**
+- **A perf assertion that had been measuring the wrong thing.**
+  `dedupeAtScaleIsPrompt` read 110 ms against a 100 ms bound, having been written
+  at 19 ms. Neither explanation #59 offered was it: the machine had not drifted
+  6x, and nothing had regressed in `findOrCreateConcept`, `ConceptIndex.match` or
+  `SemanticLinker.distance`.
+- **Timed one at a time, the eight lookups were 104, 14, 2.3, 2.3, 2.3, 2.3, 2.4,
+  2.4 ms** — and a second eight on the same warm index cost 18.6 ms. The steady
+  state was the 19 ms the comment recorded all along; the overage was a single
+  charge landing on the first lookup and being billed to all eight.
+- **Isolating each first touch after `prepared` returns** named it:
+  `ConceptMatch.fold` 0.0 ms, `SemanticLinker.distance` 1.6 ms, `context.insert`
+  0.1 ms, and **`SemanticLinker.embed` 86.3 ms**, after which the eight lookups
+  took 18.0 ms. It is paid before the clock now, and named. The bound stays at
+  0.1: the assertion sits on a measured 18 ms with the 5x headroom it was
+  designed to have.
+- **The `vDSP` path is intact**, since #59 asked — all 4,800 comparisons cost
+  2.9 ms measured on their own. The second half of the test had not drifted.
+
+**Verified** — isolated runs of the original repro went 5/5 green, against 1/3
+before. Full bundle: 498 tests in 47 suites, green.
+
+**Learned: a green test can be green for the wrong reason.** The assertion passed
+behind the rest of the suite and failed when run alone, because an earlier
+600-name batch elsewhere in the process had already paid the charge. A test whose
+result depends on what ran before it in the same process is not measuring what
+its name says.
+
+**What this deliberately did not fix** is now #60: the first `SemanticLinker.embed`
+after the map's own batch costs 60–130 ms where the next costs 2, it is not
+per-thread (a fresh detached thread cost 6.3 ms), and on the analysis path that
+charge lands on the main actor for the first Article after launch. What it
+actually is belongs to `NLEmbedding` and is not established here.
+
 ## 2026-08-23 — A reader can generate the field they want a map of (#27)
 
 **Built**

@@ -2,6 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct FeedView: View {
+    /// Grows with the "3/5" inside it, for the same reason the quiz's score
+    /// ring does.
+    @ScaledMetric private var goalRingSize: CGFloat = 40
+
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Article.publishedAt, order: .reverse) private var articles: [Article]
     @Query private var sources: [FeedSource]
@@ -181,7 +185,7 @@ struct FeedView: View {
     private var header: some View {
         HStack {
             Text("TechPulse")
-                .font(.system(size: 30, weight: .heavy))
+                .scaledFont(30, weight: .heavy, relativeTo: .title2)
                 .foregroundStyle(Theme.textPrimary)
             Spacer()
             HStack(spacing: 6) {
@@ -196,7 +200,7 @@ struct FeedView: View {
                     Text("Not synced yet")
                 }
             }
-            .font(.system(size: 11.5))
+            .scaledFont(11.5)
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
@@ -233,10 +237,10 @@ struct FeedView: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(showHotOnly ? Theme.card : .orange)
                 Text("Hot topics")
-                    .font(.system(size: 13, weight: showHotOnly ? .semibold : .regular))
+                    .scaledFont(13, weight: showHotOnly ? .semibold : .regular)
                     .foregroundStyle(showHotOnly ? Theme.card : Theme.textSecondary)
             }
             .padding(.horizontal, 14)
@@ -251,7 +255,7 @@ struct FeedView: View {
     private func chip(_ label: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                .scaledFont(13, weight: isSelected ? .semibold : .regular)
                 .foregroundStyle(isSelected ? Theme.card : Theme.textSecondary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
@@ -279,33 +283,33 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
                 Image(systemName: "smallcircle.filled.circle")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                 Text("Your next dot")
                     .kerning(0.5)
                     .textCase(.uppercase)
             }
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Theme.stateLearning)
+            .scaledFont(11, weight: .bold)
+            .foregroundStyle(Theme.stateLearningText)
 
             Text(rec.litPrerequisites.isEmpty
                  ? "\(rec.concept.name) is ready to learn"
                  : "\(rec.concept.name) is ready to learn — prerequisites are lit")
-                .font(.system(size: 15, weight: .bold))
+                .scaledFont(15, weight: .bold)
                 .foregroundStyle(Theme.textPrimary)
 
             Text(bannerSubtitle(rec))
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(3)
 
             if let first = rec.articles.first {
                 NavigationLink(value: first) {
                     Text("Start with an article")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .scaledFont(12.5, weight: .bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
-                        .background(Theme.stateLearning, in: Capsule())
+                        .background(Theme.stateLearningText, in: Capsule())  // white needs the darker blue at this size: 4.98:1, not 4.11:1
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 3)
@@ -356,26 +360,26 @@ struct FeedView: View {
                     .rotationEffect(.degrees(-90))
                 if met {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundStyle(Theme.stateKnown)
+                        .scaledFont(13, weight: .heavy)
+                        .foregroundStyle(Theme.stateKnownText)
                 } else {
                     Text("\(done)/\(dailyGoal)")
-                        .font(.system(size: 11, weight: .heavy))
-                        .foregroundStyle(Theme.stateLearning)
+                        .scaledFont(11, weight: .heavy)
+                        .foregroundStyle(Theme.stateLearningText)
                 }
             }
-            .frame(width: 40, height: 40)
+            .frame(width: goalRingSize, height: goalRingSize)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(met ? "Daily goal met 🎉" : "Today's goal: read \(dailyGoal) article\(dailyGoal == 1 ? "" : "s")")
-                    .font(.system(size: 13.5, weight: .bold))
+                    .scaledFont(13.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                 Text(met
                      ? "Streak: \(streakDays) day\(streakDays == 1 ? "" : "s"). Come back tomorrow — don't break the chain."
                      : done == 0
                         ? "Just one article counts — two minutes is a win."
                         : "\(dailyGoal - done) to go. You've already shown up.")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(2)
             }
@@ -403,7 +407,7 @@ struct FeedView: View {
                 }
                 ForEach(dayGroups, id: \.label) { group in
                     Text(group.label)
-                        .font(.system(size: 11, weight: .bold))
+                        .scaledFont(11, weight: .bold)
                         .foregroundStyle(Theme.textTertiary)
                         .textCase(.uppercase)
                         .kerning(0.8)
@@ -438,7 +442,7 @@ struct FeedView: View {
     private var candidateStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Keeps coming up — add to your map?")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .kerning(0.8)
                 .textCase(.uppercase)
                 .foregroundStyle(Theme.textTertiary)
@@ -472,7 +476,7 @@ struct FeedView: View {
                         // Named as it will be created, so the offer and the dot
                         // it makes are the same words.
                         Text("+ \(HotTopics.adoptedName(candidate))")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .scaledFont(13.5, weight: .semibold)
                             .foregroundStyle(Theme.textLabel)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
@@ -497,13 +501,13 @@ struct FeedView: View {
         VStack(spacing: 8) {
             Spacer()
             Image(systemName: "flame")
-                .font(.system(size: 34))
-                .foregroundStyle(Theme.stateNew)
+                .scaledFont(34, relativeTo: .title2)
+                .foregroundStyle(Theme.stateNewText)
             Text("Nothing rising yet")
-                .font(.system(size: 16.5, weight: .bold))
+                .scaledFont(16.5, weight: .bold)
                 .foregroundStyle(Theme.textPrimary)
             Text("Hot topics are whatever your own sources have started talking about.\nA few days of reading is what gives this something to compare against.")
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             Spacer()
@@ -518,22 +522,22 @@ struct FeedView: View {
             Spacer()
             if isSyncing {
                 Text("Fetching your feeds…")
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.textSecondary)
             } else {
                 Image(systemName: "antenna.radiowaves.left.and.right")
-                    .font(.system(size: 34))
-                    .foregroundStyle(Theme.stateNew)
+                    .scaledFont(34, relativeTo: .title2)
+                    .foregroundStyle(Theme.stateNewText)
                 Text("No articles yet")
-                    .font(.system(size: 16.5, weight: .bold))
+                    .scaledFont(16.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                 Text("Connect to the internet and pull to refresh.\nEverything fetched stays readable offline.")
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                 Button("Sync now") { Task { await sync() } }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(13, weight: .semibold)
+                    .foregroundStyle(Theme.stateLearningText)
                     .padding(.top, 4)
             }
             Spacer()
@@ -546,8 +550,10 @@ struct ArticleCard: View {
     var gapTag: String?
 
     private var preview: String {
+        // Claim a summary only when a model wrote one; the extractive path is
+        // the opening lines, which is what a preview is anyway (as ArticleView).
         if let summary = article.summary, !summary.isEmpty {
-            return "On-device summary — \(summary)"
+            return article.summaryIsModelWritten ? "On-device summary — \(summary)" : summary
         }
         return article.content.strippingHTML
     }
@@ -560,32 +566,32 @@ struct ArticleCard: View {
                         Circle().fill(Theme.stateLearning).frame(width: 7, height: 7)
                     }
                     Text(article.sourceName)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .scaledFont(11.5, weight: .semibold)
                         .foregroundStyle(article.isRead ? Theme.textTertiary : Theme.textSecondary)
                 }
                 Spacer()
                 if article.isRead {
                     HStack(spacing: 5) {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .scaledFont(9, weight: .bold)
                         Text("Read")
                     }
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(Theme.stateKnown)
+                    .scaledFont(11.5, weight: .semibold)
+                    .foregroundStyle(Theme.stateKnownText)
                 } else {
                     Text(article.publishedAt, format: .relative(presentation: .named))
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
             Text(article.title)
-                .font(.system(size: 16.5, weight: .bold))
+                .scaledFont(16.5, weight: .bold)
                 .foregroundStyle(article.isRead ? Theme.textSecondary : Theme.textPrimary)
                 .lineSpacing(2)
                 .multilineTextAlignment(.leading)
             if !preview.isEmpty {
                 Text(preview)
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(3)
                     .lineLimit(3)
@@ -601,11 +607,11 @@ struct ArticleCard: View {
             if let gapTag {
                 HStack(spacing: 6) {
                     Image(systemName: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                     Text(gapTag)
                 }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.stateLearning)
+                .scaledFont(11, weight: .semibold)
+                .foregroundStyle(Theme.stateLearningText)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -634,7 +640,7 @@ struct ConceptChip: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: detailed ? 13 : 11, weight: .semibold))
+            .scaledFont(detailed ? 13 : 11, weight: .semibold)
             .foregroundStyle(foreground)
             .padding(.horizontal, detailed ? 14 : 9)
             .padding(.vertical, detailed ? 9 : 4)

@@ -37,6 +37,22 @@ struct TermDefinition {
     var definition: String
 }
 
+@Generable
+struct ReadingAnswer {
+    @Guide(description: "A 2 to 4 sentence answer that uses only the numbered passages, or one sentence saying they do not answer the question")
+    var answer: String
+    @Guide(description: "The numbers of the passages the answer used")
+    var passages: [Int]
+}
+
+@Generable
+struct MapInsightText {
+    @Guide(description: "Two short sentences linking the concept to ones the reader already knows, by name")
+    var connection: String
+    @Guide(description: "One sentence per suggested topic, in the order given, saying why it is worth learning next")
+    var reasons: [String]
+}
+
 // MARK: - Service
 
 /// On-device analysis: summarize + extract concepts via Foundation Models,
@@ -57,7 +73,10 @@ enum IntelligenceService {
 
     /// Analyze up to `limit` articles that have no summary yet, newest first.
     /// Batched so a large first sync doesn't monopolize launch or battery.
-    static func analyzePending(context: ModelContext, limit: Int = 8) async {
+    /// `useModel` is for tests that pin the fallback on a device that has the
+    /// model.
+    static func analyzePending(context: ModelContext, limit: Int = 8,
+                               useModel: Bool = isModelAvailable) async {
         var descriptor = FetchDescriptor<Article>(
             predicate: #Predicate { $0.summary == nil },
             sortBy: [SortDescriptor(\.publishedAt, order: .reverse)]
@@ -68,8 +87,8 @@ enum IntelligenceService {
         let vocabulary = ((try? context.fetch(FetchDescriptor<Concept>())) ?? [])
             .map { (name: $0.name, category: $0.category, definition: $0.conceptDefinition) }
         for article in pending {
-            let analysis = await analyze(article, vocabulary: vocabulary)
-            await apply(analysis, to: article, context: context)
+            let outcome = await analyze(article, vocabulary: vocabulary, useModel: useModel)
+            await apply(outcome, to: article, context: context)
             try? context.save()
         }
         // Once, for the whole batch: scoring is over every reading at once, so
@@ -77,10 +96,22 @@ enum IntelligenceService {
         KnowledgeEngine.rebuildCoreadLinks(context: context)
     }
 
+    /// An analysis, and whether a model produced it.
+    ///
+    /// The flag travels with the result rather than being re-derived from
+    /// `isModelAvailable` at the call site: availability can change between
+    /// asking and applying, and the claim on screen has to describe the text
+    /// that is actually there.
+    struct AnalysisOutcome {
+        let analysis: ArticleAnalysis
+        let isModelWritten: Bool
+    }
+
     private static func analyze(_ article: Article,
-                                vocabulary: [(name: String, category: String, definition: String)]) async -> ArticleAnalysis {
+                                vocabulary: [(name: String, category: String, definition: String)],
+                                useModel: Bool = isModelAvailable) async -> AnalysisOutcome {
         let body = String(article.content.strippingHTML.prefix(3000))
-        if isModelAvailable {
+        if useModel {
             let session = LanguageModelSession(
                 instructions: "You extract technical concepts from tech/AI news articles."
             )
@@ -91,20 +122,22 @@ enum IntelligenceService {
                 // the Pack's own vocabulary sitting in the text, and taking it
                 // would retire the Article from analysis having attached
                 // nothing (#38).
-                return response.content
+                return AnalysisOutcome(analysis: response.content, isModelWritten: true)
             }
         }
         // Fallback works on the body only — echoing the title back as a
         // "summary" is worse than showing nothing.
-        return fallbackAnalysis(title: article.title, body: body, vocabulary: vocabulary)
+        return AnalysisOutcome(
+            analysis: fallbackAnalysis(title: article.title, body: body, vocabulary: vocabulary),
+            isModelWritten: false)
     }
 
     /// Re-run analysis for one article (e.g. after full text replaced a snippet).
     static func reanalyze(_ article: Article, context: ModelContext) async {
         let vocabulary = ((try? context.fetch(FetchDescriptor<Concept>())) ?? [])
             .map { (name: $0.name, category: $0.category, definition: $0.conceptDefinition) }
-        let analysis = await analyze(article, vocabulary: vocabulary)
-        await apply(analysis, to: article, context: context)
+        let outcome = await analyze(article, vocabulary: vocabulary)
+        await apply(outcome, to: article, context: context)
         try? context.save()
         // This article's Concepts changed, so the readings behind the map did.
         KnowledgeEngine.rebuildCoreadLinks(context: context)
@@ -138,6 +171,42 @@ enum IntelligenceService {
     /// article is sent — only the term the reader selected, which is article
     /// text and is the most of one that ever leaves (#32). `ExplainPrompt`
     /// builds both, purely, so which is which is a test.
+    /// "Ask what I've read": an answer written on the device from passages of
+    /// the reader's own Articles. On-device only, with no opt-in path: these
+    /// are passages of what the reader is reading, which never leave the phone
+    /// (PRIVACY.md). Nil when there is no model or it fails; the caller shows
+    /// the passages either way.
+    static func answer(_ question: String, hits: [ReadingSearch.Hit],
+                       titles: [String]) async -> (answer: String, documents: [Int])? {
+        guard isModelAvailable, !hits.isEmpty else { return nil }
+        let session = LanguageModelSession(instructions: """
+            You answer a reader's question using only the numbered passages from \
+            articles they have read. Never add facts that are not in the passages. \
+            If the passages do not answer the question, say so in one sentence.
+            """)
+        let prompt = ReadingSearch.prompt(question: question, hits: hits, titles: titles)
+        guard let response = try? await session.respond(to: prompt, generating: ReadingAnswer.self),
+              !response.content.answer.isEmpty
+        else { return nil }
+        return (response.content.answer, ReadingSearch.cited(response.content.passages, of: hits))
+    }
+
+    /// The full map's word on a tapped dot (`MapInsight`): how it connects to
+    /// what the reader knows, and why each suggestion is there. On-device only
+    /// — what the reader knows and has read stays on the phone. Nil with no
+    /// model; the map then shows the suggestions with `fallbackReason`.
+    static func mapInsight(for concept: Concept, known: [Concept], articles: [String],
+                           suggestions: [MapInsight.Suggestion]) async -> MapInsightText? {
+        guard isModelAvailable else { return nil }
+        let session = LanguageModelSession(instructions: MapInsight.instructions)
+        let prompt = MapInsight.prompt(for: concept, known: known, articles: articles,
+                                       suggestions: suggestions)
+        guard let response = try? await session.respond(to: prompt, generating: MapInsightText.self),
+              !response.content.connection.isEmpty
+        else { return nil }
+        return response.content
+    }
+
     static func define(term: String, excerpt: String,
                        context: ModelContext) async -> Concept? {
         // Chosen once, purely, and then followed. The tier picks the prompt and
@@ -166,9 +235,7 @@ enum IntelligenceService {
                   let text = try? await AnthropicClient().complete(system: prompt.system,
                                                                    user: prompt.user,
                                                                    maxTokens: 512, apiKey: key),
-                  let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"),
-                  let parsed = try? JSONDecoder().decode(RemoteDefinition.self,
-                                                         from: Data(String(text[start...end]).utf8))
+                  let parsed = AnthropicClient.decodeObject(RemoteDefinition.self, from: text)
             else { return nil }
             result = (parsed.name, parsed.definition)
         case .unavailable:
@@ -217,9 +284,7 @@ enum IntelligenceService {
             """
             guard let text = try? await AnthropicClient().complete(system: system, user: prompt,
                                                                    maxTokens: 1024, apiKey: key),
-                  let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"),
-                  let parsed = try? JSONDecoder().decode(RemoteExpansion.self,
-                                                         from: Data(String(text[start...end]).utf8))
+                  let parsed = AnthropicClient.decodeObject(RemoteExpansion.self, from: text)
             else { return [] }
             items = parsed.subConcepts.map { ($0.name, $0.definition) }
         } else {
@@ -257,9 +322,11 @@ enum IntelligenceService {
     /// `async` for one reason: the index embeds the whole map, and #42 is that
     /// doing it here — on the main actor, inside the `task` that draws the
     /// Feed — is a two-second freeze on a large map.
-    private static func apply(_ analysis: ArticleAnalysis, to article: Article,
+    private static func apply(_ outcome: AnalysisOutcome, to article: Article,
                               context: ModelContext) async {
+        let analysis = outcome.analysis
         article.summary = analysis.summary
+        article.summaryIsModelWritten = outcome.isModelWritten
 
         let allConcepts = (try? context.fetch(FetchDescriptor<Concept>())) ?? []
         var index = await ConceptIndex.prepared(allConcepts)

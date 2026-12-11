@@ -7,7 +7,7 @@ enum PreviewData {
     static let container: ModelContainer = {
         let container = try! AppSchema.inMemoryContainer()
         let context = container.mainContext
-        SeedData.seedIfNeeded(context: context)
+        AppLaunch.prepareStore(context: context)
 
         let attention = Concept(name: "Attention", category: "LLMs",
                                 definition: "How a model weighs which parts of its input matter for each output token.")

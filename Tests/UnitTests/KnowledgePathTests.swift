@@ -65,6 +65,97 @@ struct KnowledgePathTests {
         #expect(rec?.articles.count == 1)
     }
 
+    // MARK: Read next — one article after this one, the next step on the map
+
+    private func article(_ guid: String, _ concepts: [Concept], read: Bool = false,
+                         daysAgo: Double = 0) -> Article {
+        let a = Article(guid: guid, title: guid, content: "",
+                        publishedAt: .now.addingTimeInterval(-daysAgo * 86_400), sourceName: "s")
+        a.concepts = concepts
+        a.isRead = read
+        return a
+    }
+
+    /// Linear Algebra is lit, so Embeddings (stage 1) and Tool Use (stage 5,
+    /// no prerequisites) are both on the Frontier.
+    private func map() -> (linalg: Concept, embeddings: Concept, toolUse: Concept,
+                           all: [Concept], deps: [ConceptDependency]) {
+        let linalg = concept("Linear Algebra", "Foundations", lit: true)
+        let embeddings = concept("Embeddings", "Foundations", lit: false)
+        let toolUse = concept("Tool Use", "Agents", lit: false)
+        return (linalg, embeddings, toolUse, [linalg, embeddings, toolUse],
+                [ConceptDependency(prerequisite: "Linear Algebra", dependent: "Embeddings")])
+    }
+
+    @Test("read next is the article that teaches a Frontier Concept, over a newer one that only overlaps")
+    func readNextPrefersFrontier() {
+        let m = map()
+        let current = article("A", [m.linalg])
+        let teaches = article("B-teaches", [m.embeddings, m.linalg], daysAgo: 3)
+        let overlaps = article("B-overlaps", [m.linalg], daysAgo: 0)
+
+        let next = KnowledgePathEngine.readNext(after: current, concepts: m.all,
+                                                dependencies: m.deps,
+                                                articles: [current, overlaps, teaches])
+        #expect(next?.article.guid == "B-teaches")
+        #expect(next?.teaches == "Embeddings")
+        #expect(next?.shared == ["Linear Algebra"])
+    }
+
+    @Test("among Frontier articles, one that builds on this article beats one that does not")
+    func readNextPrefersConnected() {
+        let m = map()
+        let current = article("A", [m.linalg])
+        let unconnected = article("B-embeddings", [m.embeddings])     // earlier Stage, nothing shared
+        let connected = article("B-tools", [m.toolUse, m.linalg])
+
+        let next = KnowledgePathEngine.readNext(after: current, concepts: m.all,
+                                                dependencies: m.deps,
+                                                articles: [unconnected, connected])
+        #expect(next?.article.guid == "B-tools")
+    }
+
+    @Test("among connected Frontier articles, the earlier Stage wins, as the Next Dot does")
+    func readNextFollowsStages() {
+        let m = map()
+        let current = article("A", [m.linalg])
+        let tools = article("B-tools", [m.toolUse, m.linalg], daysAgo: 0)
+        let embeddings = article("B-embeddings", [m.embeddings, m.linalg], daysAgo: 5)
+
+        let next = KnowledgePathEngine.readNext(after: current, concepts: m.all,
+                                                dependencies: m.deps,
+                                                articles: [tools, embeddings])
+        #expect(next?.article.guid == "B-embeddings")
+    }
+
+    @Test("with nothing on the Frontier to read, the most-shared unread article is next")
+    func readNextFallsBackToOverlap() {
+        let m = map()
+        let rag = concept("RAG", "LLM Engineering", lit: true)
+        let current = article("A", [m.linalg, rag])
+        let one = article("B-one", [rag])
+        let two = article("B-two", [rag, m.linalg])
+
+        let next = KnowledgePathEngine.readNext(after: current, concepts: m.all + [rag],
+                                                dependencies: m.deps,
+                                                articles: [one, two])
+        #expect(next?.article.guid == "B-two")
+        #expect(next?.teaches == nil)
+    }
+
+    @Test("never this article, never one already read, and nothing when nothing connects")
+    func readNextExclusions() {
+        let m = map()
+        let current = article("A", [m.linalg, m.embeddings])
+        let read = article("B-read", [m.embeddings], read: true)
+        let stranger = article("B-stranger", [])
+
+        let next = KnowledgePathEngine.readNext(after: current, concepts: m.all,
+                                                dependencies: m.deps,
+                                                articles: [current, read, stranger])
+        #expect(next == nil)
+    }
+
     @Test("gap tag names the frontier concept an article fills")
     func gapTag() {
         let rag = concept("RAG", "LLM Engineering", lit: false)

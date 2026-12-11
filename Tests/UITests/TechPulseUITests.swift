@@ -122,16 +122,18 @@ final class TechPulseUITests: XCTestCase {
         drillThroughArticleRow(journey, snapping: "3c-article-from-sheet", backTo: closeSheet,
                                missing: "the sheet lists no Article, not even the one this Concept came from")
 
-        // "I know this" — an outcome, not a screenshot: the button is offered
-        // before and refused after.
+        // "I know this" — an outcome, not a screenshot: the button marks the
+        // Concept, then stays to take the mark back, because a mis-tap on the
+        // sheet's biggest button has to be recoverable.
         let know = app.buttons["knowButton"].firstMatch
         journey.waitFor(know, "the sheet has no “I know this” button")
-        XCTAssertEqual(Journey.state(of: know)?.isEnabled, true,
+        XCTAssertEqual(Journey.state(of: know)?.label, "✓ I know this",
                        "“I know this” was already spent on a Concept the journey just met")
         know.tap()
-        // Nil keeps waiting: the button is meant to stay and refuse, so a
+        // Nil keeps waiting: the button is meant to stay and offer Undo, so a
         // sheet that took it away is a failure and not a pass.
-        journey.waitUntil(know, "the Concept never became Known") { $0?.isEnabled == false }
+        journey.waitUntil(know, "the Concept never became Known") { $0?.label == "Known ✓ · Undo" }
+        XCTAssertEqual(Journey.state(of: know)?.isEnabled, true, "a Known Concept offers no Undo")
         journey.snap("4-marked-known")
 
         // Dismiss through the affordance built for it, not `swipeDown`.
@@ -182,25 +184,36 @@ final class TechPulseUITests: XCTestCase {
         let searchOffered = journey.appears(find)
         XCTAssertTrue(searchOffered || row.exists,
                       "the frontier Concept offers neither an Article to read nor a search to find one")
-        var foundNothing = false
+        // Whether the search left the Concept with no new Articles — either
+        // because arXiv had none, or because it did not answer at all. Both
+        // mean there may be no row below to drill into.
+        var addedNothing = false
         if searchOffered {
             journey.tap(find, "find-articles button")
             // The button reports its own result: "Added N fresh articles ✓",
-            // "No new matches right now" — or it goes altogether, because a
-            // Concept holding three Articles is no longer offered a search.
-            // Waiting for it to merely *disable* would catch the search
-            // starting, and screenshot the spinner.
+            // "No new matches right now", "arXiv didn't answer" — or it goes
+            // altogether, because a Concept holding three Articles is no longer
+            // offered a search. Waiting for it to merely *disable* would catch
+            // the search starting, and screenshot the spinner.
             journey.waitUntil(find, "the arXiv search never came back", timeout: 45) { state in
-                // Gone is an answer, and so is either result it reports. A
+                // Gone is an answer, and so is any of the three it reports. A
                 // search still running keeps the button and its spinner, so
                 // this still times out loudly when nothing comes back.
+                //
+                // "didn't answer" is here because arXiv throttles by IP and
+                // answers 429 to a machine that has been running this journey
+                // (#63). Before that outcome existed the app called a refusal
+                // "No new matches", which is what this condition used to match
+                // — a wait that passed by being told something untrue.
                 guard let says = state?.label else { return true }
                 return says.contains("Added") || says.contains("No new matches")
+                    || says.contains("didn't answer")
             }
-            foundNothing = Journey.state(of: find)?.label.contains("No new matches") ?? false
+            let says = Journey.state(of: find)?.label ?? ""
+            addedNothing = says.contains("No new matches") || says.contains("didn't answer")
             journey.snap("5b2b-topic-search")
         }
-        if !foundNothing {
+        if !addedNothing {
             // Either the search added Articles, or it was never offered because
             // the Concept already had three. Both ways there is a row.
             drillThroughArticleRow(journey, snapping: "5b3-article-from-sheet", backTo: closeSheet,
@@ -232,10 +245,14 @@ final class TechPulseUITests: XCTestCase {
         // only way to know they are is to look at both themes. The strokes are
         // drawn in a Canvas over Theme.card, which is exactly the combination
         // that shipped a dark-mode readability bug on Settings once.
+        // The key lives behind (i), so the dots have the whole card.
+        journey.tap(app.buttons["mapLegendButton"].firstMatch, "map key button")
         for key in ["Learn first", "Related", "Read together"] {
             journey.waitFor(app.staticTexts[key].firstMatch,
                             "map legend has no key for “\(key)” — the edge kinds are unexplained")
         }
+        journey.snap("5c0-full-map-key")
+        app.tap()    // a popover closes on a tap outside it
         XCUIDevice.shared.appearance = .light
         journey.settle("the map to redraw in light mode", timeout: 3)
         journey.snap("5c1-full-map-light")
@@ -864,6 +881,87 @@ final class TechPulseUITests: XCTestCase {
         let progress = app.buttons["Progress"]
         journey.tap(progress, "Progress tab")
         journey.waitUntil(progress, "tab tap still swallowed after dismissal") { $0?.isSelected == true }
+
+        journey.finish()
+    }
+
+    /// The globe reads the publisher's page in a sheet, not in Safari, and
+    /// Done brings the Article back. Needs a synced Article: the planted one
+    /// has no link, so it offers no globe.
+    func testOriginalArticleOpensInApp() throws {
+        let journey = Journey("original article", steps: [.required("article-original")],
+                              launchArguments: ["-hasOnboarded", "YES"])
+        let app = journey.app
+        journey.start()
+
+        let card = app.buttons["articleCard"].firstMatch
+        journey.waitFor(card, "feed never loaded articles", timeout: 90)
+        journey.tap(card, "first article")
+
+        let globe = app.buttons["Read original article"].firstMatch
+        journey.waitFor(globe, "a synced Article offered no way to its original")
+        journey.tap(globe, "globe")
+
+        // By identifier: a loaded page can carry its own "Done" button.
+        let done = app.buttons["originalDone"].firstMatch
+        journey.waitFor(done, "the original never opened in the app")
+        XCTAssertEqual(app.state, .runningForeground, "the original left the app")
+        journey.waitUntilGone(app.progressIndicators["originalLoading"],
+                              "the publisher's page never finished loading", timeout: 45)
+        journey.settle("the page to draw")
+        journey.snap("article-original")
+
+        done.tap()
+        journey.waitUntilGone(done, "Done did not close the original")
+        journey.waitFor(globe, "the Article did not come back after Done")
+
+        journey.finish()
+    }
+
+    /// Ask what I've read: a question finds the passage in the Article that
+    /// was read, and the passage opens that Article. The simulator has no
+    /// model, so this walks the path every device has (passages, and the note
+    /// saying answers need Apple Intelligence), not the written answer.
+    func testAskWhatIveRead() throws {
+        let journey = Journey("ask what I've read",
+                              steps: [.required("ask-passages"), .required("ask-nothing")],
+                              launchArguments: ["-hasOnboarded", "YES", UITestLaunch.seedArticle])
+        let app = journey.app
+        journey.start()
+
+        let askTab = app.buttons["Ask"].firstMatch
+        journey.waitFor(askTab, "there is no Ask tab")
+        journey.tap(askTab, "Ask tab")
+        let field = app.searchFields.firstMatch
+        journey.waitFor(field, "the Ask tab has no question field")
+        field.tap()
+        field.typeText("how does RAG use vector databases\n")
+
+        let passage = app.buttons["askPassage"].firstMatch
+        journey.waitFor(passage, "a question about the planted Article found no passage of it")
+        XCTAssertTrue(app.staticTexts[UITestLaunch.seededArticleTitle].exists,
+                      "the passage found does not name the Article it came from")
+        // The simulator may report a model and then fail to run it, so either
+        // reason for there being no written answer is accepted, but one must be given.
+        journey.waitFor(app.staticTexts
+                            .matching(NSPredicate(format: "label ENDSWITH 'These are the passages that match.'"))
+                            .firstMatch,
+                        "the screen does not say why there is no written answer", timeout: 60)
+        journey.settle("the passages to draw")
+        journey.snap("ask-passages")
+
+        journey.tap(passage, "the passage")
+        journey.waitFor(app.buttons["conceptChip"].firstMatch,
+                        "the passage did not open its Article", timeout: 90)
+        journey.goBack(to: field, "the Ask screen never came back")
+
+        field.tap()
+        let clear = field.buttons["Clear text"]
+        if clear.exists { clear.tap() }
+        field.typeText("marine biology coral reefs\n")
+        journey.waitFor(app.staticTexts["Nothing you've read covers that"],
+                        "a question about nothing read did not say so")
+        journey.snap("ask-nothing")
 
         journey.finish()
     }

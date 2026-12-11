@@ -2,6 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct SettingsView: View {
+    /// A Pack file the system handed the app, set by `RootTabView.onOpenURL`.
+    /// Pushing the Pack screen with it in hand is what gets an opened file the
+    /// same install as a picked one — the same offer, alert and refresh.
+    @Binding var packToInstall: URL?
     @Query(sort: \FeedSource.name) private var sources: [FeedSource]
     @Query(filter: #Predicate<InstalledPack> { $0.isActive }) private var activePacks: [InstalledPack]
     @Environment(\.modelContext) private var modelContext
@@ -106,7 +110,7 @@ struct SettingsView: View {
                                 Text(suggested.count == 1
                                      ? "1 new Source suggested"
                                      : "\(suggested.count) new Sources suggested")
-                                    .foregroundStyle(Theme.stateLearning)
+                                    .foregroundStyle(Theme.stateLearningText)
                             }
                         }
                         .accessibilityIdentifier("suggestedSourcesRow")
@@ -122,9 +126,9 @@ struct SettingsView: View {
                             Toggle(isOn: Bindable(source).isEnabled) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .scaledFont(15, weight: .medium)
                                     Text(source.url.host() ?? source.url.absoluteString)
-                                        .font(.system(size: 12))
+                                        .scaledFont(12)
                                         .foregroundStyle(Theme.textTertiary)
                                     if let reading = health[source.persistentModelID] {
                                         SourceHealthLine(health: reading)
@@ -151,7 +155,7 @@ struct SettingsView: View {
                                  : lastSynced?.formatted(.relative(presentation: .named)) ?? "never")
                         } label: {
                             Text("Sync now")
-                                .foregroundStyle(Theme.stateLearning)
+                                .foregroundStyle(Theme.stateLearningText)
                         }
                     }
                     .disabled(isSyncing)
@@ -197,8 +201,8 @@ struct SettingsView: View {
                         if notificationsRefused {
                             Link("Notifications are off for TechPulse — turn them on in Settings",
                                  destination: URL(string: UIApplication.openSettingsURLString)!)
-                                .font(.system(size: 13))
-                                .foregroundStyle(Theme.stateLearning)
+                                .scaledFont(13)
+                                .foregroundStyle(Theme.stateLearningText)
                         }
                     }
                 } header: {
@@ -240,7 +244,7 @@ struct SettingsView: View {
                             if KeychainStore.save(keyInput.trimmingCharacters(in: .whitespacesAndNewlines)) {
                                 hasKey = true; keyInput = ""
                             }
-                        } label: { Text("Save key").foregroundStyle(Theme.stateLearning) }
+                        } label: { Text("Save key").foregroundStyle(Theme.stateLearningText) }
                         .disabled(keyInput.isEmpty)
                     }
                 } header: {
@@ -263,6 +267,13 @@ struct SettingsView: View {
             .background(Theme.background)
             .task { readHealth() }
             .onChange(of: syncRecord) { readHealth() }
+            // A Pack file opened outside the app pushes the same screen the
+            // "Pack" row above leads to, with the file in hand. Clearing the
+            // binding is what dismisses it, so backing out of the screen does
+            // not leave the app ready to reinstall the file on the next launch.
+            .navigationDestination(item: $packToInstall) { file in
+                PackLibraryView(fileToInstall: file)
+            }
             .sheet(item: $offer) { offer in
                 PackSourceOfferView(offer: offer)
             }
@@ -284,7 +295,7 @@ struct SourceHealthLine: View {
 
     var body: some View {
         Text(summary)
-            .font(.system(size: 12))
+            .scaledFont(12)
             .foregroundStyle(warrantsAttention ? Theme.danger : Theme.textTertiary)
             .accessibilityIdentifier("sourceHealth")
     }
@@ -354,7 +365,7 @@ struct SettingsHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 13.5, weight: .heavy))
+            .scaledFont(13.5, weight: .heavy)
             .kerning(0.5)
             .foregroundStyle(Theme.textPrimary)
             .textCase(.uppercase)
@@ -363,6 +374,6 @@ struct SettingsHeader: View {
 }
 
 #Preview {
-    SettingsView()
+    SettingsView(packToInstall: .constant(nil))
         .modelContainer(PreviewData.container)
 }

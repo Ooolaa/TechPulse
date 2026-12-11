@@ -8,13 +8,30 @@
 > Ordered within each horizon; check items off or move them into DEVLOG entries
 > as they land.
 
-**Where the app stands:** M1–M6 complete, Knowledge Pack shipped (58 concepts
-in 8 clusters, now including Data Science / Kaggle), habit system + "Go
-deeper" + semantic zoom + full-text fetch + BYO Claude key + adaptive dark
-mode + concept-sheet navigation all landed. Feeds seed incrementally and new
-sources bootstrap outside the daily cap. Suite: 21 unit tests + 2 UI
-journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
-(A16, no Apple Intelligence — the fallback paths are first-class).
+**Where the app stands:** M1–M6 complete, and epic #2 landed on top of it —
+**a Pack is data, not code.** Two built-in Packs ship (AI Engineering, 68
+Concepts in 9 Clusters, 14 suggested Sources; Security Engineering, 56 in 7,
+with 13), a reader can **generate** a Pack from a field name they type, import
+one they were given, or open one from a **Directory** ([ADR-0016](docs/adr/0016-packs-are-found-outside-the-app.md)),
+and `PackInstaller.exportActivePack` emits the same format. The map carries
+[three kinds of edge](docs/adr/0002-three-kinds-of-concept-edge.md) — authored
+Dependencies, derived Semantic Links, observed Co-read Links — Hot Topics are
+observed from your own reading rather than curated, and reading order is
+authored with a derived fallback. Habit system, Reading Intention and reminders,
+widgets across five families, Source health, "Go deeper", Explain on word
+selection, semantic zoom, full-text fetch, BYO Claude key, adaptive dark mode
+and concept-sheet navigation are all in. Feeds seed incrementally, the daily cap
+is allocated round-robin, and new Sources bootstrap outside it.
+
+**Suite: 507 unit tests in 49 suites, and 8 UI journeys declaring 45 screenshot
+steps** (43 required, 2 conditional), verified in light and dark. Runs on the
+physical iPhone 14 Pro (A16, no Apple Intelligence — the fallback paths are
+first-class).
+
+*Measured on 2026-08-27 (#61). This paragraph is the first thing a reader — or
+an agent — takes as the current state, so it is worth re-measuring rather than
+editing by hand: the counts above come from the Pack files, `xcodebuild test`,
+and the journeys' own declared steps.*
 
 ---
 
@@ -26,14 +43,30 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
    'CPU Profiler'` for 10s on the device, confirm `step()` has left the top
    symbols, paste numbers into DEVLOG. *Done when: before/after % in DEVLOG.*
 
-2. **Accessibility pass** (template §7 calls these non-negotiable, and the
-   graph is currently a silent Canvas):
-   - VoiceOver: per-dot labels on graph nodes (name + mastery state), or at
-     minimum an accessible summary + the glossary strip as the fallback path.
-   - Reduced Motion: freeze the force simulation and the ripple pulse.
-   - Dynamic Type audit: the many fixed `.system(size:)` fonts should scale
-     (at least for body/article text; `relativeTo:` where layout allows).
-   *Done when: VoiceOver can walk a cluster, and Reduce Motion stills the map.*
+2. ~~**Accessibility pass.**~~ **Shipped** (#65, #66, #67 — see DEVLOG
+   2026-09-21). VoiceOver walks the map by cluster, hearing each dot's name and
+   mastery state, with the frontier ring and the recency ripple spoken rather
+   than only drawn; activating a dot opens the glossary strip, so the fallback
+   path this item named became the walkable path itself. Reduce Motion drops the
+   `TimelineView` rather than freezing it, so the redraw and the O(n²) loop stop
+   rather than their output being hidden. 186 fixed sizes scale, including the
+   one this item did not know about — article prose is `UITextView`-drawn and
+   was pinned at 15pt, invisible to the `.system(size:)` count.
+
+   *Confirmed on device 2026-09-29.* The first VoiceOver version met this
+   item's acceptance and was still unusable — one flat list, 89 swipes to cross
+   the map. It is a two-level tree now: 7 islands you can skip past, frontier
+   first inside each. The lesson is worth keeping: "VoiceOver can reach it" and
+   "VoiceOver can use it" are different claims, and nothing automated here can
+   tell them apart.
+
+   *Still open, found by doing it:* three text tokens fail WCAG AA **in light**
+   (#77), which inverts this repo's standing assumption that dark is where drift
+   hides; the full map clips its own labels at the card edge (#78); and content
+   runs under the tab bar with no inset (#79) — including, pointedly, the Text
+   size row. Those are the accessibility work this pass revealed rather than
+   completed, and #77 needs a decision about the mode-constant mastery colours
+   before anyone touches them.
 
 3. **Dark-mode design reference.** `design/` mockups are light-only; the
    adaptive token layer now defines a de-facto dark design. Capture the
@@ -148,8 +181,8 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
     because it preserves the hand re-sync tax it was meant to avoid. There is one
     app. Packs are runtime data in it, the AI Engineer Pack is a built-in Pack
     file rather than a Swift `enum`, and `PackInstaller.exportActivePack` already
-    emits the format — which is the marketplace format, so nothing here was lost
-    but the two-app plan.
+    emits the format — which is the format a Directory would carry, so nothing
+    here was lost but the two-app plan.
 
     CareerPulse is retired. What came across and what was dropped is recorded
     file by file in
@@ -158,11 +191,38 @@ journeys, verified in light and dark. Runs on the physical iPhone 14 Pro
     types across, which was the last thing that inventory still tracked. The repo
     stays as history; nothing new is built there.
 
-    *Still open from the original intent:* a **Pack marketplace** — Packs
-    installable from somewhere other than a file someone sent you. Explicitly out
-    of scope for the pack-driven epic, and it needs the trust questions answered
-    first (who authored a Pack, what a generated one may claim), so it is a
-    conversation before it is a ticket.
+    *Settled — a ticket now, not a conversation.* The item left open here was a
+    **Pack marketplace**: Packs installable from somewhere other than a file
+    someone sent you, blocked on two trust questions. Both have answers, and the
+    word is retired with them.
+
+    [ADR-0016](docs/adr/0016-packs-are-found-outside-the-app.md) answers the
+    first. The fourth way to come by a Pack is a **Directory** — a page outside
+    the app listing Pack files — and the app is not told a Pack came from one: a
+    Directory Pack is Imported like a file a friend sent, because those are the
+    same bytes arriving the same way and nothing lets the app tell them apart. No
+    browse screen, no index fetched, no server, and **no new entry on the Egress
+    list**, because the app never connects to a Directory. A fourth Origin and
+    signed Packs were both considered and rejected there; a *paid* store — item
+    17's bet — is deferred rather than rejected, and ADR-0016 forecloses none of
+    it.
+
+    The second question — what a generated Pack may claim — is answered in
+    `CONTEXT.md` under **Dependency**: generation is authorship, so a generated
+    Pack's Dependencies are Dependencies, the engine never weighs an edge by its
+    Pack's Origin, and there is one Frontier computed one way. What the reader is
+    told is the Origin, never the edge.
+
+    The app-side work is **done** (#62). `project.yml` declares a
+    `CFBundleDocumentTypes` for `public.json` at `Alternate` rank — TechPulse can
+    open a Pack file and never claims to be the system's handler for JSON — and
+    `RootTabView.onOpenURL` routes through `AppLink`, which sends a `file:` URL
+    to the Pack screen and a web address nowhere. `PackImport` reads it and
+    discards the copy the system leaves in `Documents/Inbox`; the install itself
+    is the one the document picker already used, so a Pack opened from outside
+    has its Sources offered rather than subscribed, exactly as a picked one does.
+
+    What is left is not code: **where the Directory lives, and who curates it.**
 
 17. **Mock-exam mode + expert packs** — the business engine per template §5, and
     the strongest willingness-to-pay feature in it. Validate with one

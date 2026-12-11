@@ -35,6 +35,10 @@ struct ConceptSheetView: View {
 /// One concept page — the sheet root (custom ✕, hidden nav bar) or a pushed
 /// sibling (system back button).
 private struct ConceptDetail: View {
+    /// Grows with the percentage inside it — "100%" at an accessibility size
+    /// does not fit a fixed 56pt ring.
+    @ScaledMetric private var masteryRingSize: CGFloat = 56
+
     @Bindable var concept: Concept
     var isSheetRoot = false
     @Environment(\.modelContext) private var modelContext
@@ -46,7 +50,13 @@ private struct ConceptDetail: View {
     @State private var deepening = false
     @State private var deepenedNames: [String] = []
     @State private var findingArticles = false
-    @State private var foundCount: Int?
+    /// What the last arXiv search came to, or nil before one is run.
+    @State private var searchOutcome: TopicSearchService.Outcome?
+    /// False while a refused search is cooling off. Inviting a retry from a
+    /// host that just refused, with nothing between the taps, would make this
+    /// the one fetcher in the app with its own answer to how fast it asks —
+    /// `HostPacing` exists to be that answer once (#63).
+    @State private var retryReady = true
 
     /// Concepts to jump to, grouped by what joins them and most strongly
     /// associated first (design 2d). Ordered by strength of association rather
@@ -57,11 +67,23 @@ private struct ConceptDetail: View {
                                  coread: allLinks, semantic: semanticLinks)
     }
 
+    /// The ring itself — a graphical object, so the mode-constant fill.
     private var stateColor: Color {
         switch concept.masteryState {
         case .new: Theme.stateNew
         case .learning: Theme.stateLearning
         case .known: Theme.stateKnown
+        }
+    }
+
+    /// The percentage inside the ring. Same hue, readable weight: as a fill
+    /// `stateNew` measures 2.26:1 on a white card, so "0%" drawn in it was the
+    /// least legible text in the app (#77).
+    private var stateTextColor: Color {
+        switch concept.masteryState {
+        case .new: Theme.stateNewText
+        case .learning: Theme.stateLearningText
+        case .known: Theme.stateKnownText
         }
     }
 
@@ -76,7 +98,7 @@ private struct ConceptDetail: View {
                     Spacer()
                     Button { dismiss() } label: {
                         Text("✕")
-                            .font(.system(size: 14, weight: .bold))
+                            .badgeGlyph(14, weight: .bold)
                             .foregroundStyle(Theme.textSecondary)
                             .frame(width: 32, height: 32)
                             .background(Theme.newTint, in: Circle())
@@ -90,10 +112,10 @@ private struct ConceptDetail: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(concept.name)
-                        .font(.system(size: 23, weight: .heavy))
+                        .scaledFont(23, weight: .heavy, relativeTo: .title2)
                         .foregroundStyle(Theme.textPrimary)
                     Text("\(concept.category) cluster · first seen \(concept.firstSeen.formatted(.dateTime.month(.abbreviated).day()))")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.textTertiary)
                 }
                 Spacer()
@@ -103,7 +125,7 @@ private struct ConceptDetail: View {
 
             if !concept.conceptDefinition.isEmpty {
                 Text(concept.conceptDefinition)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.textStrong)
                     .lineSpacing(5)
                     .padding(.horizontal, 15)
@@ -115,7 +137,7 @@ private struct ConceptDetail: View {
 
             if !neighbours.isEmpty {
                 Text("Related concepts — tap to jump")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(Theme.textTertiary)
                     .textCase(.uppercase)
                     .kerning(0.6)
@@ -125,7 +147,7 @@ private struct ConceptDetail: View {
             }
 
             Text("Appears in \(concept.articles.count) article\(concept.articles.count == 1 ? "" : "s")")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .foregroundStyle(Theme.textTertiary)
                 .textCase(.uppercase)
                 .kerning(0.6)
@@ -133,7 +155,13 @@ private struct ConceptDetail: View {
 
             // Topics the feeds haven't covered yet can pull fresh matching
             // papers on demand — the content twin of "Go deeper".
-            if concept.articles.count < 3 {
+            //
+            // Kept on screen once it has something to report. The offer stands
+            // below three Articles, so a search that added three or more used to
+            // delete the button — and its "Added N ✓" and its haptic with it —
+            // at the exact moment it succeeded. The reader saw the control
+            // vanish and was told nothing (#63).
+            if concept.articles.count < 3 || searchOutcome != nil {
                 findArticlesButton
                     .padding(.top, 8)
             }
@@ -175,7 +203,7 @@ private struct ConceptDetail: View {
     private func chipRow(_ claim: String, _ concepts: [Concept]) -> some View {
         if !concepts.isEmpty {
             Text(claim)
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.textTertiary)
                 .padding(.top, 9)
             FlowLayout(spacing: 7) {
@@ -200,26 +228,26 @@ private struct ConceptDetail: View {
                 .stroke(stateColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text("\(Int(concept.masteryLevel * 100))%")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(stateColor)
+                .scaledFont(13, weight: .bold)
+                .foregroundStyle(stateTextColor)
         }
-        .frame(width: 56, height: 56)
+        .frame(width: masteryRingSize, height: masteryRingSize)
     }
 
     private func articleRow(_ article: Article) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(article.title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .scaledFont(13.5, weight: .semibold)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                 Text("\(article.sourceName) · \(article.publishedAt.formatted(.relative(presentation: .named)))")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.textTertiary)
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.textTertiary)
         }
         .padding(.horizontal, 14)
@@ -233,33 +261,51 @@ private struct ConceptDetail: View {
         Button {
             findingArticles = true
             Task {
-                foundCount = await TopicSearchService.findArticles(for: concept, context: modelContext)
+                searchOutcome = await TopicSearchService.findArticles(for: concept,
+                                                                      context: modelContext)
                 findingArticles = false
+                if searchOutcome == .nothingLearned {
+                    retryReady = false
+                    try? await Task.sleep(for: HostPacing.betweenRequests)
+                    retryReady = true
+                }
             }
         } label: {
             HStack(spacing: 6) {
                 if findingArticles {
                     ProgressView().controlSize(.mini)
                     Text("Searching arXiv…")
-                } else if let foundCount {
-                    Text(foundCount > 0
-                         ? "Added \(foundCount) fresh article\(foundCount == 1 ? "" : "s") ✓"
-                         : "No new matches right now")
+                } else if let searchOutcome {
+                    switch searchOutcome {
+                    case .found(let count) where count > 0:
+                        Text("Added \(count) fresh article\(count == 1 ? "" : "s") ✓")
+                    case .found:
+                        // arXiv answered and had nothing new. A real answer.
+                        Text("No new matches right now")
+                    case .nothingLearned:
+                        // arXiv said nothing about what it holds, so neither
+                        // does this. The remedy is to try again, which is why
+                        // this outcome leaves the button enabled (#63).
+                        Text("arXiv didn't answer — tap to try again")
+                    }
                 } else {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .scaledFont(11.5, weight: .semibold)
                     Text("Find fresh articles on arXiv")
                 }
             }
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(Theme.stateLearning)
+            .scaledFont(12.5, weight: .semibold)
+            .foregroundStyle(Theme.stateLearningText)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(Theme.learningTint, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        .disabled(findingArticles || foundCount != nil)
+        // A search that got an answer is done; one that did not is worth
+        // repeating, and used to strand the reader until they closed the sheet.
+        .disabled(findingArticles || !retryReady
+                  || searchOutcome.map { $0 != .nothingLearned } ?? false)
         .accessibilityIdentifier("findArticles")
-        .sensoryFeedback(.success, trigger: foundCount ?? 0)
+        .sensoryFeedback(.success, trigger: { if case .found(let n) = searchOutcome { n } else { 0 } }())
     }
 
     /// The pull direction of learning: expand this concept into 3–5 related
@@ -280,12 +326,12 @@ private struct ConceptDetail: View {
                         Text("Growing the map…")
                     } else {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                         Text(deepenedNames.isEmpty ? "Go deeper — grow related dots"
                                                    : "Added \(deepenedNames.count) dots ✓")
                     }
                 }
-                .font(.system(size: 14, weight: .bold))
+                .scaledFont(14, weight: .bold)
                 .foregroundStyle(IntelligenceService.canDeepen ? Theme.stateLearning : Theme.textTertiary)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(Theme.learningTint.opacity(IntelligenceService.canDeepen ? 1 : 0.4),
@@ -298,12 +344,12 @@ private struct ConceptDetail: View {
 
             if !IntelligenceService.canDeepen {
                 Text("Needs Apple Intelligence — or add your Claude API key in Settings → AI engine.")
-                    .font(.system(size: 10.5))
+                    .scaledFont(10.5)
                     .foregroundStyle(Theme.textTertiary)
             } else if !deepenedNames.isEmpty {
                 Text(deepenedNames.joined(separator: " · "))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(11)
+                    .foregroundStyle(Theme.stateLearningText)
                     .lineLimit(2)
             }
         }
@@ -311,24 +357,28 @@ private struct ConceptDetail: View {
 
     private var actionButtons: some View {
         HStack(spacing: 10) {
+            // A toggle, so a mis-tap on the sheet's biggest button can be taken back.
             Button {
-                KnowledgeEngine.markKnown(concept, context: modelContext)
+                if concept.isMarkedKnown {
+                    KnowledgeEngine.unmarkKnown(concept, context: modelContext)
+                } else {
+                    KnowledgeEngine.markKnown(concept, context: modelContext)
+                }
             } label: {
-                Text(concept.isMarkedKnown ? "Known ✓" : "✓ I know this")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
+                Text(concept.isMarkedKnown ? "Known ✓ · Undo" : "✓ I know this")
+                    .scaledFont(15, weight: .bold)
+                    .foregroundStyle(concept.isMarkedKnown ? Theme.stateKnownText : .white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
-                    .background(concept.isMarkedKnown ? Theme.stateKnown.opacity(0.5) : Theme.stateKnown,
+                    .background(concept.isMarkedKnown ? Theme.knownTint : Theme.stateKnown,
                                 in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .disabled(concept.isMarkedKnown)
             .accessibilityIdentifier("knowButton")
 
             Button { quizzing = true } label: {
                 Text("Quiz me")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(concept.conceptDefinition.isEmpty ? Theme.textTertiary : Theme.textLabel)
                     .padding(.vertical, 15)
                     .padding(.horizontal, 18)

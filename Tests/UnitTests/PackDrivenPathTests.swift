@@ -113,13 +113,14 @@ struct PackDrivenPathTests {
         #expect(stats.first?.total == 1)
     }
 
-    @Test("Clusters outside the given Pack sort after its own, and never become the gap")
-    func clusterStatsAppendStrangers() {
+    @Test("Clusters outside the given Pack are not on its map, and never become the gap")
+    func clusterStatsLeaveOutStrangers() {
         var concepts = bakingConcepts()
         concepts.append(concept("Some Article Term", "Vocabulary", lit: false))
 
+        // ADR-0015: outside Concepts are listed apart, not as extra Clusters.
         let stats = KnowledgePathEngine.clusterStats(concepts: concepts, pack: bakingPack())
-        #expect(stats.map(\.name) == ["Ingredients", "Technique", "Fermentation", "Vocabulary"])
+        #expect(stats.map(\.name) == ["Ingredients", "Technique", "Fermentation"])
 
         // The gap must come from the Pack, not from a Cluster reading invented.
         let gap = KnowledgePathEngine.gapCluster(concepts: concepts, pack: bakingPack())

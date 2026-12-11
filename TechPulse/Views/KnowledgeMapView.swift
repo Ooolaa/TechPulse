@@ -4,13 +4,21 @@ import SwiftData
 /// Knowledge tab (design 4a): the active Pack's field as cluster cards —
 /// lit vs dim — with a GAP badge and the specialty lane.
 struct KnowledgeMapView: View {
-    @Query private var concepts: [Concept]
+    @Query private var stored: [Concept]
     @State private var searchText = ""
     @State private var selectedConcept: Concept?
+    @State private var showingOutside = false
 
+    /// What the active Pack's map draws; everything else is `outside` (ADR-0015).
+    private var concepts: [Concept] { stored.filter(ActivePack.inUse.maps) }
+    private var outside: [Concept] {
+        stored.filter { !ActivePack.inUse.maps($0) }.sorted { $0.name < $1.name }
+    }
+
+    /// Search still reaches every Concept, on the map or not.
     private var searchResults: [Concept] {
         guard !searchText.isEmpty else { return [] }
-        return concepts
+        return stored
             .filter { $0.name.localizedCaseInsensitiveContains(searchText) }
             .sorted { $0.masteryLevel > $1.masteryLevel }
     }
@@ -41,11 +49,11 @@ struct KnowledgeMapView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Text("Knowledge")
-                            .font(.system(size: 24, weight: .heavy))
+                            .scaledFont(24, weight: .heavy, relativeTo: .title2)
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
                         Text("\(totalLit.lit) of \(totalLit.total) lit")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .scaledFont(11.5, weight: .semibold)
                             .foregroundStyle(Theme.textSecondary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 6)
@@ -55,7 +63,7 @@ struct KnowledgeMapView: View {
                     // Named from the active Pack: the reader can switch fields,
                     // and the map must say which one it is drawing.
                     Text("The map of \(ActivePack.inUse.field). Light it up.")
-                        .font(.system(size: 12.5))
+                        .scaledFont(12.5)
                         .foregroundStyle(Theme.textTertiary)
                         .padding(.top, 4)
 
@@ -89,6 +97,11 @@ struct KnowledgeMapView: View {
                         .accessibilityIdentifier("clusterCard")
                         .padding(.top, 10)
                     }
+
+                    if !outside.isEmpty {
+                        outsideSection
+                            .padding(.top, 10)
+                    }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -115,28 +128,11 @@ struct KnowledgeMapView: View {
     private var searchResultsList: some View {
         VStack(spacing: 8) {
             ForEach(searchResults.prefix(12)) { concept in
-                Button { selectedConcept = concept } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(concept.name)
-                                .font(.system(size: 14.5, weight: .bold))
-                                .foregroundStyle(Theme.textPrimary)
-                            Text(concept.category)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        Spacer()
-                        ConceptChip(concept: concept, detailed: true)
-                    }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 12)
-                    .techPulseCard()
-                }
-                .buttonStyle(.plain)
+                conceptRow(concept)
             }
             if searchResults.isEmpty {
                 Text("No concepts match “\(searchText)”")
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.top, 30)
             }
@@ -144,26 +140,83 @@ struct KnowledgeMapView: View {
         .padding(.top, 12)
     }
 
+    private func conceptRow(_ concept: Concept) -> some View {
+        Button { selectedConcept = concept } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(concept.name)
+                        .scaledFont(14.5, weight: .bold)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(concept.category)
+                        .scaledFont(11.5)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                Spacer()
+                ConceptChip(concept: concept, detailed: true)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .techPulseCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Concepts this Pack's map does not draw: from other Packs, looked-up
+    /// words, adopted Rising terms. Collapsed, because they are kept, not lost (ADR-0015).
+    private var outsideSection: some View {
+        VStack(spacing: 8) {
+            Button { withAnimation { showingOutside.toggle() } } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Outside this map · \(outside.count)")
+                            .scaledFont(13.5, weight: .bold)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("From other Packs and your own reading. Progress is kept.")
+                            .scaledFont(11.5)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .scaledFont(12, weight: .bold)
+                        .foregroundStyle(Theme.stateLearningText)
+                        .rotationEffect(.degrees(showingOutside ? 180 : 0))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .techPulseCard()
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("outsideMap")
+            .accessibilityValue(showingOutside ? "Expanded" : "Collapsed")
+
+            if showingOutside {
+                ForEach(outside) { concept in
+                    conceptRow(concept)
+                }
+            }
+        }
+    }
+
     /// One net, no topic walls — every dot connected (design request).
     private var fullMapCard: some View {
         HStack {
             HStack(spacing: 11) {
                 Image(systemName: "circle.hexagongrid.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(18, relativeTo: .title3)
+                    .foregroundStyle(Theme.stateLearningText)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Full map — one net")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .scaledFont(13.5, weight: .bold)
                         .foregroundStyle(Theme.textPrimary)
                     Text("All \(concepts.count) concepts connected, no sections")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Theme.stateLearning)
+                .scaledFont(12, weight: .bold)
+                .foregroundStyle(Theme.stateLearningText)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -176,21 +229,21 @@ struct KnowledgeMapView: View {
         HStack {
             HStack(spacing: 11) {
                 Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(18, relativeTo: .title3)
+                    .foregroundStyle(Theme.stateLearningText)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(stats.name) — your specialty lane")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .scaledFont(13.5, weight: .bold)
                         .foregroundStyle(Theme.textPrimary)
                     Text("\(stats.lit) of \(stats.total) lit")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Theme.stateLearning)
+                .scaledFont(12, weight: .bold)
+                .foregroundStyle(Theme.stateLearningText)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -221,9 +274,9 @@ struct ClusterCard: View {
                 Spacer()
                 if isGap {
                     Text("GAP")
-                        .font(.system(size: 9.5, weight: .bold))
+                        .scaledFont(9.5, weight: .bold)
                         .kerning(0.3)
-                        .foregroundStyle(Theme.stateLearning)
+                        .foregroundStyle(Theme.stateLearningText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Theme.learningTint, in: Capsule())
@@ -231,12 +284,12 @@ struct ClusterCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(stats.name)
-                    .font(.system(size: 14.5, weight: .bold))
+                    .scaledFont(14.5, weight: .bold)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text("\(stats.lit) of \(stats.total) lit")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.textTertiary)
             }
             GeometryReader { geo in

@@ -5,7 +5,9 @@ import SwiftData
 /// "ready to learn" frontier rings and a NEXT ON THE FRONTIER card.
 struct ClusterDetailView: View {
     let clusterName: String
-    @Query private var concepts: [Concept]
+    @Query private var stored: [Concept]
+    /// Only what the active Pack's map draws: a retired Pack's "Foundations" is not this one's (ADR-0015).
+    private var concepts: [Concept] { stored.filter(ActivePack.inUse.maps) }
     @Query private var dependencies: [ConceptDependency]
     @State private var selectedConcept: Concept?
     @State private var graphReset = UUID()
@@ -79,7 +81,7 @@ struct ClusterDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Text("\(litCount) / \(clusterConcepts.count)")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.textSecondary)
             }
         }
@@ -99,7 +101,7 @@ struct ClusterDetailView: View {
                 }
                 Spacer()
                 Text("pinch to zoom")
-                    .font(.system(size: 10.5))
+                    .scaledFont(10.5)
                     .foregroundStyle(Theme.textTertiary)
             }
             .padding(.horizontal, 13)
@@ -118,7 +120,7 @@ struct ClusterDetailView: View {
                 Spacer()
                 Button { graphReset = UUID() } label: {
                     Image(systemName: "scope")
-                        .font(.system(size: 15, weight: .semibold))
+                        .badgeGlyph(15, weight: .semibold)
                         .foregroundStyle(Theme.textLabel)
                         .frame(width: 40, height: 40)
                         .background(Theme.card.opacity(0.94), in: Circle())
@@ -138,7 +140,7 @@ struct ClusterDetailView: View {
         HStack(spacing: 5) {
             dot().frame(width: 9, height: 9)
             Text(label)
-                .font(.system(size: 10.5, weight: .semibold))
+                .scaledFont(10.5, weight: .semibold)
                 .foregroundStyle(Theme.textSecondary)
         }
     }
@@ -153,27 +155,27 @@ struct ClusterDetailView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Next on the frontier")
-                            .font(.system(size: 11, weight: .bold))
+                            .scaledFont(11, weight: .bold)
                             .kerning(0.5)
-                            .foregroundStyle(Theme.stateLearning)
+                            .foregroundStyle(Theme.stateLearningText)
                             .textCase(.uppercase)
                         Text(concept.name)
-                            .font(.system(size: 15, weight: .heavy))
+                            .scaledFont(15, weight: .heavy)
                             .foregroundStyle(Theme.textPrimary)
                         Text(litPrereqs.isEmpty
                              ? "No prerequisites — start anytime"
                              : "Prerequisites lit — \(litPrereqs.map { "\($0) ✓" }.joined(separator: ", "))")
-                            .font(.system(size: 11.5))
+                            .scaledFont(11.5)
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                     }
                     Spacer()
                     Text("\(concept.articles.count) article\(concept.articles.count == 1 ? "" : "s")")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .scaledFont(12.5, weight: .bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(Theme.stateLearning, in: Capsule())
+                        .background(Theme.stateLearningText, in: Capsule())  // white needs the darker blue at this size: 4.98:1, not 4.11:1
                 }
                 .padding(.horizontal, 15)
                 .padding(.vertical, 13)

@@ -95,7 +95,7 @@ struct PackGenerateView: View {
                 generate()
             } label: {
                 Text("Generate")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(canGenerate ? Theme.stateLearning : Theme.textTertiary)
             }
             .disabled(!canGenerate)
@@ -130,7 +130,7 @@ struct PackGenerateView: View {
             HStack(spacing: 12) {
                 ProgressView()
                 Text(message)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.textSecondary)
                     .accessibilityIdentifier("generationProgress")
             }
@@ -147,10 +147,10 @@ struct PackGenerateView: View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
                 Text(draft.file.field)
-                    .font(.system(size: 17, weight: .heavy))
+                    .scaledFont(17, weight: .heavy, relativeTo: .title3)
                     .foregroundStyle(Theme.textPrimary)
                 Text("\(draft.file.concepts.count) concepts · \(draft.file.clusterOrder.count) clusters · \(draft.origin.label)")
-                    .font(.system(size: 12.5))
+                    .scaledFont(12.5)
                     .foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 2)
@@ -170,10 +170,10 @@ struct PackGenerateView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(concept.name)
-                                .font(.system(size: 15, weight: .semibold))
+                                .scaledFont(15, weight: .semibold)
                                 .foregroundStyle(Theme.textPrimary)
                             Text(concept.definition)
-                                .font(.system(size: 12))
+                                .scaledFont(12)
                                 .foregroundStyle(Theme.textTertiary)
                         }
                         .padding(.vertical, 2)
@@ -200,15 +200,15 @@ struct PackGenerateView: View {
     private func failureSection(_ reason: String) -> some View {
         Section {
             Text(reason)
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundStyle(Theme.danger)
                 .accessibilityIdentifier("generationFailure")
             Button {
                 phase = .asking
             } label: {
                 Text("Try again")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(15, weight: .semibold)
+                    .foregroundStyle(Theme.stateLearningText)
             }
             .accessibilityIdentifier("generateAgain")
         } header: {

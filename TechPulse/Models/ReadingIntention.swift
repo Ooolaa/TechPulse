@@ -41,16 +41,51 @@ struct ReadingIntention: Codable, Equatable {
         return addressed.prefix(1).uppercased() + addressed.dropFirst()
     }
 
-    /// The routines offered at onboarding, in the order they occur in a day.
-    static let suggestedRoutines = [
-        "after my morning coffee",
-        "over lunch",
-        "after dinner",
-        "before bed",
+    /// The routines offered at onboarding, in the order they occur in a day,
+    /// each with the hour it actually happens at.
+    ///
+    /// The hour is the point. A routine without one is a contradiction the
+    /// screen states out loud: picking "after my morning coffee" used to leave
+    /// the time on the 21:00 default, so the summary said *morning* and the
+    /// picker said *9:00 PM* — and the reminder arrived at 9pm, which is the
+    /// half that is not cosmetic.
+    static let suggestedRoutines: [(routine: String, hour: Int, minute: Int)] = [
+        ("after my morning coffee", 8, 0),
+        ("over lunch", 12, 30),
+        ("after dinner", 19, 30),
+        ("before bed", 22, 0),
     ]
 
     /// 21:00, following dinner — late enough to have happened, early enough not
     /// to compete with sleep. A default the reader is shown and can change, not
     /// one applied behind them.
     static let unset = ReadingIntention(routine: nil, hour: 21, minute: 0, isOn: false)
+
+    /// Whether the time currently set is one *we* chose rather than one the
+    /// reader did.
+    ///
+    /// This is what decides whether picking a routine may move the clock. A
+    /// suggestion should carry its hour — that is the whole point of it — but a
+    /// reader who has set 06:45 because that is when they actually read should
+    /// not lose it by later tapping a chip to name the habit. So: while the
+    /// time is still one of ours, a suggestion may replace it; the moment the
+    /// reader sets their own, it is theirs and suggestions stop touching it.
+    var timeIsOurs: Bool {
+        if hour == Self.unset.hour && minute == Self.unset.minute { return true }
+        return Self.suggestedRoutines.contains { $0.hour == hour && $0.minute == minute }
+    }
+
+    /// Take on a suggested routine, and the hour that goes with it.
+    ///
+    /// A routine we do not know — the reader's own words — carries no hour, so
+    /// it leaves the clock alone and the reader sets it.
+    mutating func adopt(routine: String) {
+        self.routine = routine
+        isOn = true
+        guard timeIsOurs,
+              let suggestion = Self.suggestedRoutines.first(where: { $0.routine == routine })
+        else { return }
+        hour = suggestion.hour
+        minute = suggestion.minute
+    }
 }

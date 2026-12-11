@@ -8,23 +8,6 @@ enum SeedData {
         "https://medium.com/feed/kaggle-blog",
     ]
 
-    @MainActor
-    static func seedIfNeeded(context: ModelContext) {
-        seedResumeKnowledgeIfNeeded(context: context)
-        // After the resume: the built-in Pack installs over the top, so
-        // anything already known (Fine-Tuning, PyTorch) stays green and
-        // everything joins its Cluster. The map now comes from a Pack file.
-        PackMigration.ensureBuiltinInstalled(context: context)
-        // After the Pack, not before it: which Sources this reader should be
-        // offered comes from the Pack they are on, and which Pack that is is
-        // only settled by the line above (#47).
-        acquireSourcesIfNeeded(context: context)
-        // Both kinds of derived edge are settled at launch, so a store written
-        // before either existed opens on the same map a fresh install would.
-        PackMigration.ensureSemanticLinks(context: context)
-        KnowledgeEngine.rebuildCoreadLinks(context: context)
-    }
-
     /// What the app may do to a reader's Sources unprompted, which is almost
     /// nothing: retire the ones that turned out dead, and — on a store that
     /// had none at all — subscribe what the Active Pack suggests.
@@ -76,8 +59,18 @@ enum SeedData {
     /// The resume's projects as co-read groups: Concepts used on the same
     /// project were met together, the same way an article's Concepts were.
     static var resumeCoreadGroups: [[String]] {
-        resumeProjects.map { $0.concepts.map(\.name) }
+        seedsResume ? resumeProjects.map { $0.concepts.map(\.name) } : []
     }
+
+    /// The résumé is the author's own knowledge, not a reader's. Debug builds
+    /// are the ones installed from Xcode onto the author's phone, so only they
+    /// seed it; anyone else starts with nothing lit that they did not light
+    /// (ADR-0015).
+    #if DEBUG
+    static let seedsResume = true
+    #else
+    static let seedsResume = false
+    #endif
 
     // MARK: Resume-based knowledge base
     // John's completed projects seed the graph: each concept starts fully
@@ -161,7 +154,7 @@ enum SeedData {
 
     @MainActor
     static func seedResumeKnowledgeIfNeeded(context: ModelContext) {
-        guard !UserDefaults.standard.bool(forKey: "resumeKnowledgeSeeded") else { return }
+        guard seedsResume, !UserDefaults.standard.bool(forKey: "resumeKnowledgeSeeded") else { return }
 
         let existing = (try? context.fetch(FetchDescriptor<Concept>())) ?? []
         var byLowerName = Dictionary(existing.map { ($0.name.lowercased(), $0) },

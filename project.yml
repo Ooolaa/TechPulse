@@ -25,6 +25,19 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.johnchen.TechPulse
             CFBundleURLSchemes: [techpulse]
+        # A Pack file opened somewhere else — Safari, Files, Mail — is handed to
+        # the app from here (#62). Narrower than the document picker, which takes
+        # [.json, .data] because a Pack the reader was handed may carry any
+        # extension: there the reader has already said this file is their Pack,
+        # while this is the app volunteering for every file on the device, and
+        # public.data would put TechPulse in the Open In list for photos.
+        # Alternate rank — TechPulse can open a JSON, and never claims to be the
+        # system's handler for one.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Pack
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.json]
     dependencies:
       - target: TechPulseWidgetExtension
         embed: true

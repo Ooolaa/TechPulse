@@ -9,6 +9,10 @@ import UniformTypeIdentifiers
 /// through `PackInstaller`, so a Pack that fails validation is rejected with
 /// the validator's own words and changes nothing.
 struct PackLibraryView: View {
+    /// A Pack file the reader opened outside the app, installed as this screen
+    /// appears. `nil` when the screen was reached the ordinary way, from the
+    /// Settings row.
+    var fileToInstall: URL?
     @Environment(\.modelContext) private var modelContext
     @Query(filter: #Predicate<InstalledPack> { $0.isActive }) private var activeRecords: [InstalledPack]
 
@@ -70,6 +74,19 @@ struct PackLibraryView: View {
         .sheet(item: $offer) { offer in
             PackSourceOfferView(offer: offer)
         }
+        // A file opened outside the app gets the install a picked one gets —
+        // `importPack` is what runs, so the Pack's suggested Sources are offered
+        // rather than subscribed (ADR-0011).
+        //
+        // Keyed on the file, not left to run once per view identity. Opening a
+        // second Pack while this screen is already up changes the file without
+        // popping the screen, and an unkeyed task would have completed already —
+        // the second Pack would install nothing and say nothing. The system
+        // uniquifies each copy it puts in `Documents/Inbox`, so opening the
+        // *same* file twice arrives as a different URL and lands here too.
+        .task(id: fileToInstall) {
+            if let fileToInstall { importPack(at: fileToInstall) }
+        }
     }
 
     // MARK: - Sections
@@ -80,19 +97,19 @@ struct PackLibraryView: View {
             if let active {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(active.field)
-                        .font(.system(size: 17, weight: .heavy))
+                        .scaledFont(17, weight: .heavy, relativeTo: .title3)
                         .foregroundStyle(Theme.textPrimary)
                     Text(summary(concepts: active.conceptNames.count,
                                  clusters: active.clusterOrder.count,
                                  origin: active.packOrigin))
-                        .font(.system(size: 12.5))
+                        .scaledFont(12.5)
                         .foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, 2)
                 .accessibilityIdentifier("activePack")
             } else {
                 Text("No Pack installed")
-                    .font(.system(size: 15))
+                    .scaledFont(15)
                     .foregroundStyle(Theme.textSecondary)
             }
         } header: {
@@ -125,8 +142,8 @@ struct PackLibraryView: View {
         Section {
             Button { isImporting = true } label: {
                 Text("Import a Pack file…")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(15, weight: .semibold)
+                    .foregroundStyle(Theme.stateLearningText)
             }
             .accessibilityIdentifier("importPack")
         } header: {
@@ -146,8 +163,8 @@ struct PackLibraryView: View {
         Section {
             Button { isGenerating = true } label: {
                 Text("Generate a Pack…")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.stateLearning)
+                    .scaledFont(15, weight: .semibold)
+                    .foregroundStyle(Theme.stateLearningText)
             }
             .accessibilityIdentifier("generatePackRow")
         } header: {
@@ -161,17 +178,17 @@ struct PackLibraryView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(field)
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.textPrimary)
                 Text(detail)
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.textTertiary)
             }
             Spacer()
             if isActive {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Theme.stateKnown)
+                    .scaledFont(14, weight: .bold)
+                    .foregroundStyle(Theme.stateKnownText)
                     .accessibilityLabel("Active")
             }
         }
@@ -240,14 +257,8 @@ struct PackLibraryView: View {
     }
 
     private func importPack(at url: URL) {
-        // A file picked outside the app's container is only readable inside
-        // this pair of calls.
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
         do {
-            let pack = try PackValidator.decodeAndValidate(try Data(contentsOf: url))
-            install(imported: pack)
+            install(imported: try PackImport.load(at: url))
         } catch let error as PackValidationError {
             rejection = error.localizedDescription
         } catch {
@@ -317,23 +328,23 @@ struct PackSourceOfferView: View {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .scaledFont(15, weight: .medium)
                                         .foregroundStyle(Theme.textPrimary)
                                     if wasRefused {
                                         Text("Didn't answer as a feed — not added")
-                                            .font(.system(size: 12))
+                                            .scaledFont(12)
                                             .foregroundStyle(Theme.danger)
                                             .accessibilityIdentifier("refusedSource")
                                     } else {
                                         Text(source.category)
-                                            .font(.system(size: 12))
+                                            .scaledFont(12)
                                             .foregroundStyle(Theme.textTertiary)
                                     }
                                 }
                                 Spacer()
                                 Image(systemName: accepted.contains(source.url)
                                       ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 19))
+                                    .scaledFont(19, relativeTo: .title3)
                                     .foregroundStyle(wasRefused ? Theme.danger
                                                      : accepted.contains(source.url)
                                                        ? Theme.stateKnown : Theme.stateNew)

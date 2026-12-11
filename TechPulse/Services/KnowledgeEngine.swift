@@ -141,6 +141,27 @@ enum KnowledgeEngine {
         WidgetRefresh.refresh(context: context)
     }
 
+    /// Takes back "I know this": restores the Mastery the latest mark added
+    /// and drops that event, so a mis-tap leaves no trace in the history. A
+    /// Concept marked with no event to undo (the seeded résumé) goes back to new.
+    static func unmarkKnown(_ concept: Concept, context: ModelContext) {
+        guard concept.isMarkedKnown else { return }
+        let name = concept.name
+        var latest = FetchDescriptor<LearningEvent>(
+            predicate: #Predicate { $0.kind == "markedKnown" && $0.conceptName == name },
+            sortBy: [SortDescriptor(\.date, order: .reverse)])
+        latest.fetchLimit = 1
+        if let event = (try? context.fetch(latest))?.first {
+            concept.masteryLevel = max(0, concept.masteryLevel - event.masteryDelta)
+            context.delete(event)
+        } else {
+            concept.masteryLevel = 0
+        }
+        concept.isMarkedKnown = false
+        try? context.save()
+        WidgetRefresh.refresh(context: context)
+    }
+
     /// Spaced-repetition flavor: −0.05 per full month without review.
     /// Call at launch; touching lastReviewed restarts the clock so a decay
     /// is applied at most once per elapsed month.
