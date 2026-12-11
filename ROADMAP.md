@@ -2,7 +2,7 @@
 
 > Prioritized backlog of what to build next and why. Companion to
 > [DEVLOG.md](DEVLOG.md) (what was built) and
-> [CareerPulse-Template.md](CareerPulse-Template.md) §9 (the validated bets
+> [CareerPulse-Template.md](docs/CareerPulse-Template.md) §9 (the validated bets
 > this list draws from — a spec document that lives on in this repo; the app
 > it named is retired, see [ADR-0005](docs/adr/0005-careerpulse-is-retired-and-what-came-across.md)).
 > Ordered within each horizon; check items off or move them into DEVLOG entries

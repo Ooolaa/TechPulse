@@ -1,61 +1,120 @@
-# TechPulse
+<p align="center">
+  <img src="TechPulse/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="112" alt="TechPulse app icon">
+</p>
 
-Offline-first iOS app that aggregates AI/tech news, summarizes articles **on-device** (Foundation Models) *where the hardware has Apple Intelligence*, and grows a visual knowledge map of concepts you've learned. Everywhere else — an A16 iPhone 14 Pro, the simulator — there is no on-device model to call, so the app claims no summary there: the card shows the article's opening sentences plainly, and the Article screen shows a summary box only when a model wrote one (#86). Full product spec: [TechPulse-Build-Spec.md](TechPulse-Build-Spec.md). UI reference: [design/](design/).
+<h1 align="center">TechPulse</h1>
 
-**Privacy:** on-device by default, and no server of ours exists, so the "Data Not Collected" App Store label applies. Every outbound connection, and exactly what each one carries, is enumerated in [PRIVACY.md](PRIVACY.md) — **no passage of what you are reading is on that list**, only words you deliberately select. The opt-in exception is your own Claude API key (Settings → AI engine), which unlocks "Go deeper", Explain and Pack generation on hardware without Apple Intelligence: "Go deeper" sends a concept's name, definition and cluster; Explain sends the word you selected plus your Pack's field and Cluster names, so your own map disambiguates the word instead of the article around it ([ADR-0006](docs/adr/0006-explain-disambiguates-from-your-pack-not-from-the-article.md), #29); generating a Pack sends the field name you typed and nothing else, because a Pack is generated to *become* your map and there is nothing of yours to disambiguate it with (#27). On hardware with Apple Intelligence, all three run on-device: Explain uses the surrounding sentence and stays on the phone, and a Pack is designed a cluster at a time without anything leaving.
+<p align="center">
+  <b>A news reader that turns what you read into a map of what you know.</b><br>
+  Offline-first. On-device AI. No account, no server, no tracking.
+</p>
 
-## Status — All milestones (M1–M6) complete ✅
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-26%2B-black?logo=apple" alt="iOS 26+">
+  <img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white" alt="Swift 6">
+  <img src="https://img.shields.io/badge/SwiftUI-SwiftData-0A84FF" alt="SwiftUI and SwiftData">
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No third-party dependencies">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
+</p>
 
-- SwiftData models: `FeedSource`, `Article`, `Concept`, `LearningEvent`, `ConceptLink`
-- Feed pipeline: RSS/Atom/RDF parsing, offline cache, pull-to-refresh, BackgroundTasks refresh
-- On-device intelligence: Foundation Models summarization + concept extraction, with a NaturalLanguage fallback — which on hardware without Apple Intelligence is not a fallback but the only path, and says so on the card
-- Knowledge engine: mastery scoring, embedding-based concept matching, "I know this", time decay
-- Force-directed knowledge graph (Canvas + TimelineView) and Swift Charts progress views
-- UI test (`Tests/UITests`) drives feed → article → concept sheet → graph and saves screenshots to `/tmp/techpulse_uitest`. Each journey that takes screenshots declares its steps up front: a step that does not run fails the test, and its screenshot has to have been written by that run
+<p align="center">
+  <img src="docs/images/feed.png" width="200" alt="Feed">
+  <img src="docs/images/article.png" width="200" alt="Article">
+  <img src="docs/images/map.png" width="200" alt="Knowledge map">
+  <img src="docs/images/progress.png" width="200" alt="Progress">
+</p>
 
-Packs (the skill tree): a **Pack** is a field's worth of Concepts, their Clusters, their Dependencies and a suggested set of Sources — and it is *data*, not code ([ADR-0001](docs/adr/0001-one-app-packs-become-runtime-data.md)). Two ship with the app (AI Engineering, 68 Concepts in 9 Clusters; Security Engineering, 56 in 7); you can also generate one from a field name you type, import a file you were given, or open one you found in a Directory ([ADR-0016](docs/adr/0016-packs-are-found-outside-the-app.md)). On top of any Pack: dependency arrows, cluster overview + detail screens, frontier detection ("ready to learn"), gap detector with feed recommendations, and the staged learning path on Progress.
+You follow a field, say AI engineering or security. TechPulse pulls the news
+from the sources you pick, tags every article with the Concepts it touches, and
+lights them up on a map as you read and pass quick quizzes. Over time the map
+shows what you know, what you are ready to learn next, and where your gaps are.
 
-M6 added: on-device quiz mode (+0.3 mastery rule), resume-seeded knowledge base, Siri App Intent ("What did I learn this week?"), cache pruning (read articles >60 days), UX pass (day groups, unread dots, chip states, related concepts, cluster filters, recenter), and a test suite: 11 Swift Testing unit tests + 2 XCUITest journeys with screenshot capture.
+## Features
 
-Post-M6 (see [DEVLOG.md](DEVLOG.md) for dates):
+### Feed
+- RSS, Atom and RDF from any source, cached for offline reading, refreshed in
+  the background.
+- A small daily goal with a streak, and a card saying which Concept to learn next.
+- **Hot topics**, and a filter for each Cluster of your field.
 
-- **Atomic Habits reading system** — 30 fresh articles/day intake cap, tiny daily goal card (ring + streak + goal-met celebration), goal picker.
-- **Article concept primer** ("know these before you read"), word-level text selection, original-link storage with Safari/Share buttons.
-- **"Go deeper"** — expands any concept into 3–5 linked sub-concepts on its island; on-device by default, or via your own Claude key on hardware without Apple Intelligence.
-- **Explain** — select a word in an article and it joins your map as a Concept. On-device the surrounding sentence disambiguates it; on the BYO-key path your Pack's field and Clusters do, so nothing but the word itself leaves the device (ADR-0006).
-- **Full-text fetch** — articles that arrive as feed snippets pull the real story from the publisher page, then regenerate the on-device summary.
-- **Semantic zoom** on the knowledge graph — zooming spreads positions while dots/lines/labels stay constant screen size, so overview overlap always resolves; collision-culled labels; tap-a-dot glossary strip. Cluster (dependency) trees carry the same zoom, with pinch hint + recenter.
-- **Parser hardening** — XXE / external entities disabled; entitlements file for Keychain access (BYO-key storage).
-- **Generate a Pack from a field you name** — "Marine Biology", "Site
-  Reliability": the app designs the map instead of you picking one, on-device
-  where it can and with your own Claude key where it cannot, saying why rather
-  than failing silently where it can do neither. Model output is never trusted —
-  duplicate names, self-references, dangling dependencies and cycles are scrubbed
-  before the same validator an imported Pack faces sees it, and you review the
-  draft (dropping or renaming anything that does not belong) before it becomes
-  your map. A generated Pack is labelled **Generated** wherever your Pack is
-  named.
-- **Suggested Sources are probed before you get them** — accepting a Pack's
-  suggestions asks each one you ticked whether it is a Source at all, so a Pack
-  carrying a dead link or a homepage does not put one in your list. A host that
-  merely refused or timed out has said nothing about its link, so that one is
-  still added — and then says so on its own row if the trouble persists.
-- **Visible Source health** — a sync records what each fetch actually was, so a
-  Source that is being throttled, that has stopped answering, or that has
-  published nothing for six months says so on its Settings row — with what it
-  last answered and how much of it you still have to read offline — instead of
-  quietly producing an empty Cluster.
-- **Adaptive dark mode** — every theme token carries a light/dark pair; mastery colors stay constant in both modes (color-blind-safe lightness order preserved).
+### Article
+- An on-device summary on iPhones with Apple Intelligence. Elsewhere the card
+  plainly shows the article's opening and never claims a summary nobody wrote.
+- **Easy version**: a short story of the core idea, then the article retold in
+  plain words, with jargon explained inline.
+- **Explain**: select any word and it joins your map as a Concept.
+- A "know these before you read" primer, an in-app reader for the original
+  page, and **Ask**, which searches everything you have read.
 
-## Toolchain
+### Knowledge map
+- Every Concept of your field as a dot, grouped into islands, with dependency
+  arrows. Lit dots are the ones you know.
+- Tap a dot for **How it connects** and three suggestions for what to read next,
+  each marked as a foundation you need or a step further.
+- Works with VoiceOver and Reduce Motion.
 
-Built for **iOS 26 / Swift 6.2 / Xcode 26.3** (the spec's iOS 27 targets are adapted down; revisit reorderable containers + `LanguageModel` protocol when Xcode 27 ships).
+### Progress
+- **Sasa, the reading cat.** Each Concept you pass a quiz on earns a coin a day,
+  and coins feed Sasa, who grows from a kitten into a big cat.
+- Quizzes, mastery that fades without review, your learning path, and charts.
+- A home-screen widget, and Siri: "What did I learn this week?"
 
-## Building
+### Packs
+A Pack is a field's worth of Concepts, Clusters, dependencies and suggested
+sources, and it is data, not code. Two come with the app (AI Engineering and
+Security Engineering). You can also generate one from any field you name,
+import a file someone gave you, or open one you found online.
+
+## Privacy
+
+Your reading stays on your phone. There is no account and no server of ours, and
+the App Store label is "Data Not Collected". Every connection the app makes, and
+exactly what it carries, is listed in [PRIVACY.md](PRIVACY.md). On iPhones
+without Apple Intelligence you can add your own Claude API key for a few
+features; even then, the most that leaves the phone from an article is a word
+you chose to look up.
+
+## Build and run
+
+You need **Xcode 27.2** and [XcodeGen](https://github.com/yonaskolb/XcodeGen). A
+free Apple ID is enough to run it on your own iPhone.
 
 ```bash
-xcodegen generate        # regenerates TechPulse.xcodeproj from project.yml
-open TechPulse.xcodeproj # or: xcodebuild -scheme TechPulse -destination 'generic/platform=iOS Simulator' build
+git clone https://github.com/Ooolaa/TechPulse.git
+cd TechPulse
+brew install xcodegen
+xcodegen generate
+open TechPulse.xcodeproj
 ```
 
-The `.xcodeproj` is generated — edit `project.yml`, not the project file.
+Run the unit tests with the `TechPulseUnitTests` scheme. Apple's on-device model
+and sentence embedding are not available in the simulator, so a few features and
+13 tests need a real iPhone; [docs/agents/test-baseline.md](docs/agents/test-baseline.md)
+explains what a green run looks like.
+
+## Project map
+
+```
+TechPulse/
+├── Pure/        logic that touches only its arguments (easy to test)
+├── Services/    feeds, on-device intelligence, Packs, storage
+├── Models/      SwiftData models
+├── Views/       SwiftUI screens
+└── Intents/     Siri and Shortcuts
+TechPulseWidget/ home-screen widget
+Tests/           Swift Testing unit tests and XCUITest journeys
+docs/adr/        why things are the way they are
+```
+
+[CONTEXT.md](CONTEXT.md) defines the words the code uses. [ROADMAP.md](ROADMAP.md)
+says what is next, and [DEVLOG.md](DEVLOG.md) records how it got here.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/Ooolaa/TechPulse/issues).
+Please open an issue before starting a pull request; [CONTRIBUTING.md](CONTRIBUTING.md)
+explains why, and lists the house rules.
+
+## License
+
+[MIT](LICENSE)
